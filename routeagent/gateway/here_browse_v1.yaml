@@ -1,0 +1,153 @@
+openapi: "3.0.3"
+info:
+  title: HERE Browse / POI Proximity API v1
+  description: >
+    OpenAPI description of the HERE Browse (POI proximity) endpoint used by
+    the Route Shaping Agent for nature-proximity scoring (Tier A land-use).
+    Registered as an AgentCore Gateway OpenAPI target alongside the Routing API.
+    The HERE API key is injected at call time by AgentCore Identity — it is
+    never stored in this file or any other artifact on disk.
+  version: "1.0"
+  contact:
+    name: HERE Developer Portal
+    url: https://developer.here.com/documentation/geocoding-search-api/dev_guide/topics/endpoint-browse-brief.html
+
+servers:
+  - url: https://browse.search.hereapi.com
+    description: HERE Browse API v1 production endpoint
+
+security:
+  - HereApiKey: []
+
+components:
+  securitySchemes:
+    HereApiKey:
+      type: apiKey
+      in: query
+      name: apiKey
+      description: >
+        HERE API key injected at call time by AgentCore Identity (R9).
+
+  schemas:
+    BrowseResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/BrowseItem"
+      required:
+        - items
+
+    BrowseItem:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        distance:
+          type: integer
+          description: Distance from query point in metres
+        position:
+          $ref: "#/components/schemas/LatLng"
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/Category"
+
+    LatLng:
+      type: object
+      properties:
+        lat:
+          type: number
+          format: double
+        lng:
+          type: number
+          format: double
+
+    Category:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        primary:
+          type: boolean
+
+    ErrorResponse:
+      type: object
+      properties:
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+
+paths:
+  /v1/browse:
+    get:
+      operationId: browseNearby
+      summary: Browse POIs near a location (parks, forest, water)
+      description: >
+        Returns POIs near a given location filtered by category. Used by the
+        nature-proximity metric to score nearness to parks, forest, and water
+        along sampled route points (every SAMPLE_SPACING_M metres).
+      parameters:
+        - name: at
+          in: query
+          required: true
+          description: Centre point as `lat,lng` (e.g. `52.5308,13.3847`).
+          schema:
+            type: string
+            example: "52.5308,13.3847"
+
+        - name: categories
+          in: query
+          required: false
+          description: >
+            Comma-separated HERE category IDs to filter results.
+            For nature scoring use park/forest/water categories.
+          schema:
+            type: string
+            example: "300-3000-0025,350-3500-0000"
+
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of results to return (1–100).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+
+        - name: circle
+          in: query
+          required: false
+          description: >
+            Search radius as `lat,lng;r=<metres>` (e.g. `52.5308,13.3847;r=500`).
+          schema:
+            type: string
+
+      responses:
+        "200":
+          description: Successful browse response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BrowseResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized — invalid or missing API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"

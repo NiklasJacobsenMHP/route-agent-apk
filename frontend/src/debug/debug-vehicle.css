@@ -1,0 +1,82 @@
+/**
+ * Vehicle selector — debug-view styling.
+ *
+ * The CarSelector component is shared with the customer page, where it is themed
+ * via CSS custom properties (theme.css). The debug page does not load that theme,
+ * so this file styles the selector self-contained to match the debug override
+ * panels (white card, gray borders, blue accent).
+ */
+
+.car-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.car-selector__heading {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #1f2937;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.car-selector__cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.car-selector__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #f9fafb;
+  color: #374151;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.car-selector__card:hover {
+  border-color: #9ca3af;
+  background: #f3f4f6;
+}
+
+.car-selector__card--selected {
+  border-color: #2563eb;
+  background: #eff6ff;
+  box-shadow: inset 0 0 0 1px #2563eb;
+}
+
+.car-selector__card:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.car-selector__image {
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.car-selector__label {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+.car-selector__card--selected .car-selector__label {
+  color: #2563eb;
+}

@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(.venv/bin/python -m pytest test/test_stopovers.py -q)",
+      "Bash(.venv/bin/python -m pytest test/ -q)",
+      "Bash(.venv/bin/python -m pytest \"test/test_config.py::TestTunables::test_score_threshold_default_value\" -q)"
+    ]
+  }
+}

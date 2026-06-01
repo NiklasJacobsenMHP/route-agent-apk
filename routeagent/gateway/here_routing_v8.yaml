@@ -1,0 +1,313 @@
+openapi: "3.0.3"
+info:
+  title: HERE Routing API v8
+  description: >
+    OpenAPI description of the HERE Routing API v8 endpoints used by the
+    Route Shaping Agent. Registered as an AgentCore Gateway OpenAPI target.
+    The HERE API key is injected at call time by AgentCore Identity — it is
+    never stored in this file or any other artifact on disk.
+  version: "8.0"
+  contact:
+    name: HERE Developer Portal
+    url: https://developer.here.com/documentation/routing-api/dev_guide/index.html
+
+servers:
+  - url: https://router.hereapi.com
+    description: HERE Routing API v8 production endpoint
+
+# ---------------------------------------------------------------------------
+# Security scheme — key injected by AgentCore Identity at runtime (R9)
+# ---------------------------------------------------------------------------
+security:
+  - HereApiKey: []
+
+components:
+  securitySchemes:
+    HereApiKey:
+      type: apiKey
+      in: query
+      name: apiKey
+      description: >
+        HERE API key. This value is stored exclusively in AgentCore Identity
+        and is injected into each outbound request at call time by the
+        AgentCore Gateway credential provider. It must never appear in source
+        code, configuration files, container images, test fixtures, or logs.
+
+  schemas:
+    RoutesResponse:
+      type: object
+      description: Successful response from GET /v8/routes
+      properties:
+        routes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Route"
+      required:
+        - routes
+
+    Route:
+      type: object
+      properties:
+        id:
+          type: string
+        sections:
+          type: array
+          items:
+            $ref: "#/components/schemas/Section"
+      required:
+        - sections
+
+    Section:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+        departure:
+          $ref: "#/components/schemas/Place"
+        arrival:
+          $ref: "#/components/schemas/Place"
+        summary:
+          $ref: "#/components/schemas/Summary"
+        polyline:
+          type: string
+          description: HERE Flexible Polyline encoded geometry
+        spans:
+          type: array
+          items:
+            $ref: "#/components/schemas/Span"
+        actions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Action"
+
+    Place:
+      type: object
+      properties:
+        time:
+          type: string
+          format: date-time
+        place:
+          type: object
+          properties:
+            location:
+              $ref: "#/components/schemas/LatLng"
+
+    LatLng:
+      type: object
+      properties:
+        lat:
+          type: number
+          format: double
+        lng:
+          type: number
+          format: double
+      required:
+        - lat
+        - lng
+
+    Summary:
+      type: object
+      properties:
+        duration:
+          type: integer
+          description: Travel time in seconds
+        length:
+          type: integer
+          description: Route length in metres
+        baseDuration:
+          type: integer
+      required:
+        - duration
+        - length
+
+    Span:
+      type: object
+      description: A polyline segment with associated attributes
+      properties:
+        offset:
+          type: integer
+        names:
+          type: array
+          items:
+            type: object
+            properties:
+              value:
+                type: string
+              language:
+                type: string
+        length:
+          type: integer
+        streetAttributes:
+          type: array
+          items:
+            type: string
+          description: >
+            Attributes such as controlledAccess, motorway, tunnel used by the
+            street-quality metric.
+
+    Action:
+      type: object
+      description: A turn-by-turn instruction
+      properties:
+        action:
+          type: string
+        duration:
+          type: integer
+        length:
+          type: integer
+        instruction:
+          type: string
+        offset:
+          type: integer
+
+    ErrorResponse:
+      type: object
+      properties:
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+        cause:
+          type: string
+        action:
+          type: string
+        correlationId:
+          type: string
+
+paths:
+  /v8/routes:
+    get:
+      operationId: getRoutes
+      summary: Calculate one or more routes between origin and destination
+      description: >
+        Returns up to 7 route alternatives (1 fastest + up to 6 alternatives).
+        Alternatives are only returned when no `via` waypoints are specified
+        (HERE v8 constraint). When `via` is present, exactly one route is
+        returned (reshaping pass).
+
+        The Route Shaping Agent uses two call modes:
+          - Generation pass: `alternatives=6`, no via, returns up to 6 candidates.
+          - Reshaping pass: one or more `via` params, single route returned.
+
+        Always request `return=polyline,summary,actions` and
+        `spans=streetAttributes,names,length`.
+      parameters:
+        - name: origin
+          in: query
+          required: true
+          description: >
+            Origin waypoint as `lat,lng` (e.g. `52.5308,13.3847`).
+          schema:
+            type: string
+            example: "52.5308,13.3847"
+
+        - name: destination
+          in: query
+          required: true
+          description: >
+            Destination waypoint as `lat,lng` (e.g. `52.5308,13.3847`).
+          schema:
+            type: string
+            example: "52.5308,13.3847"
+
+        - name: via
+          in: query
+          required: false
+          description: >
+            One or more intermediate waypoints injected during reshaping passes.
+            When present, HERE returns exactly one route (no alternatives).
+            Repeat the parameter for multiple via points.
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+
+        - name: alternatives
+          in: query
+          required: false
+          description: >
+            Number of alternative routes to return in addition to the fastest.
+            Set to 6 on generation passes. Must be omitted or 0 on reshaping
+            passes (via present).
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 6
+            default: 0
+            example: 6
+
+        - name: return
+          in: query
+          required: false
+          description: >
+            Comma-separated list of data to include in the response.
+            Always use `polyline,summary,actions` for this agent.
+          schema:
+            type: string
+            example: "polyline,summary,actions"
+
+        - name: spans
+          in: query
+          required: false
+          description: >
+            Comma-separated list of span attributes to include.
+            Always use `streetAttributes,names,length` for this agent.
+            Requires `return` to include `polyline`.
+          schema:
+            type: string
+            example: "streetAttributes,names,length"
+
+        - name: transportMode
+          in: query
+          required: false
+          description: Mode of transport. Defaults to `car`.
+          schema:
+            type: string
+            enum:
+              - car
+              - truck
+              - pedestrian
+              - bicycle
+              - scooter
+              - taxi
+              - bus
+              - privateBus
+            default: car
+
+      responses:
+        "200":
+          description: Successful route calculation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoutesResponse"
+        "400":
+          description: Bad request — invalid parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized — invalid or missing API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Too many requests — rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"

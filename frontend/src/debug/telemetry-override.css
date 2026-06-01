@@ -1,0 +1,153 @@
+/**
+ * TelemetryOverride — Styles for the vehicle telemetry override editor.
+ */
+
+.telemetry-override {
+  padding: 12px 0;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.telemetry-override__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.telemetry-override__title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #1f2937;
+}
+
+.telemetry-override__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: #f59e0b;
+  color: #fff;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.telemetry-override__badge[hidden] {
+  display: none;
+}
+
+.telemetry-override__mode-group {
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+
+.telemetry-override__legend {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #6b7280;
+  margin-bottom: 4px;
+}
+
+.telemetry-override__radio-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  font-size: 0.8125rem;
+  color: #374151;
+  cursor: pointer;
+}
+
+.telemetry-override__radio {
+  margin: 0;
+}
+
+.telemetry-override__values-panel {
+  margin-top: 8px;
+  padding: 8px;
+  background: #f3f4f6;
+  border-radius: 4px;
+}
+
+.telemetry-override__values-panel[hidden] {
+  display: none;
+}
+
+.telemetry-override__field {
+  margin-bottom: 8px;
+}
+
+.telemetry-override__field-label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #4b5563;
+  margin-bottom: 2px;
+}
+
+.telemetry-override__input {
+  width: 100%;
+  padding: 4px 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 3px;
+  font-size: 0.8125rem;
+  box-sizing: border-box;
+}
+
+.telemetry-override__input:focus {
+  outline: 2px solid #3b82f6;
+  outline-offset: 1px;
+  border-color: #3b82f6;
+}
+
+.telemetry-override__apply-btn {
+  margin-top: 4px;
+  padding: 4px 12px;
+  border: none;
+  border-radius: 3px;
+  background: #3b82f6;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.telemetry-override__apply-btn:hover {
+  background: #2563eb;
+}
+
+.telemetry-override__apply-btn:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+
+.telemetry-override__clear-btn {
+  margin-top: 8px;
+  padding: 4px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 3px;
+  background: #fff;
+  color: #6b7280;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.telemetry-override__clear-btn:hover {
+  background: #f9fafb;
+  border-color: #9ca3af;
+}
+
+.telemetry-override__clear-btn:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+
+.telemetry-override__clear-btn[hidden] {
+  display: none;
+}

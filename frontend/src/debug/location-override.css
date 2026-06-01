@@ -1,0 +1,149 @@
+/**
+ * LocationOverride component styles.
+ */
+
+.location-override {
+  margin-bottom: 16px;
+  padding: 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.location-override__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.location-override__title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #1f2937;
+}
+
+.location-override__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.location-override__badge[hidden] {
+  display: none;
+}
+
+.location-override__form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.location-override__field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.location-override__label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #6b7280;
+}
+
+.location-override__input {
+  padding: 6px 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  font-size: 0.8125rem;
+  color: #1f2937;
+  background: #f9fafb;
+  transition: border-color 0.15s;
+}
+
+.location-override__input:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+}
+
+.location-override__input::placeholder {
+  color: #9ca3af;
+}
+
+.location-override__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.location-override__set-btn {
+  flex: 1;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 4px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.location-override__set-btn:hover {
+  background: #1d4ed8;
+}
+
+.location-override__set-btn:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.location-override__clear-btn {
+  padding: 6px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  background: #fff;
+  color: #374151;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.location-override__clear-btn:hover:not(:disabled) {
+  background: #f3f4f6;
+  border-color: #9ca3af;
+}
+
+.location-override__clear-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.location-override__clear-btn:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.location-override__status {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  font-size: 0.75rem;
+  color: #1e40af;
+}
+
+.location-override__status[hidden] {
+  display: none;
+}

@@ -1,0 +1,67 @@
+/* ==========================================================================
+   Premium Theme Tokens
+   Deep near-black base, warm metallic accent, off-white text.
+   All values as CSS custom properties; dark theme primary.
+   ========================================================================== */
+
+:root {
+  /* --- Responsive breakpoint (single configurable value) --- */
+  --breakpoint-side-by-side: 960px;
+
+  /* --- Base palette: light, high-contrast --- */
+  --color-base: #eceef6;          /* page backdrop behind panels */
+  --color-surface: #ffffff;       /* primary panel surface */
+  --color-surface-raised: #ffffff;/* inputs / cards */
+  --color-surface-overlay: #f6f6fb;/* hover / subtle fills */
+
+  /* --- Accent: indigo --- */
+  --color-accent: #4f46e5;
+  --color-accent-muted: #4338ca;  /* hover / active */
+  --color-accent-glow: rgba(79, 70, 229, 0.12);
+
+  /* --- Text (near-black indigo-slate; AA contrast on white) --- */
+  --color-text-primary: #1b1830;
+  --color-text-secondary: #4a4f63;
+  --color-text-muted: #777c91;
+
+  /* --- Borders & dividers --- */
+  --color-border: #dedef0;
+  --color-border-subtle: #ececf4;
+
+  /* --- Feedback --- */
+  --color-error: #dc2626;
+  --color-error-surface: rgba(220, 38, 38, 0.08);
+
+  /* --- Spacing scale --- */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 48px;
+  --space-3xl: 64px;
+
+  /* --- Radii: squared-off (no rounded corners) --- */
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+
+  /* --- Typography: single sans-serif family (DM Sans) --- */
+  --font-display: 'DM Sans', 'Avenir Next', sans-serif;
+  --font-body: 'DM Sans', 'Avenir Next', sans-serif;
+
+  --text-display-lg: 700 2rem/1.15 var(--font-display);
+  --text-display-md: 600 1.5rem/1.2 var(--font-display);
+  --text-display-sm: 600 1.125rem/1.3 var(--font-display);
+
+  --text-body-lg: 400 1rem/1.5 var(--font-body);
+  --text-body-md: 400 0.875rem/1.5 var(--font-body);
+  --text-body-sm: 400 0.8125rem/1.4 var(--font-body);
+  --text-body-xs: 500 0.75rem/1.3 var(--font-body);
+
+  /* --- Transitions --- */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 150ms;
+  --duration-normal: 250ms;
+  --duration-slow: 400ms;
+}

@@ -1,0 +1,150 @@
+/**
+ * ScenarioPresets — Styles for the scenario presets component.
+ */
+
+.scenario-presets {
+  padding: 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fff;
+  margin-bottom: 12px;
+}
+
+.scenario-presets__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.scenario-presets__title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #1f2937;
+}
+
+.scenario-presets__list-section,
+.scenario-presets__user-section {
+  margin-bottom: 12px;
+}
+
+.scenario-presets__list-label {
+  display: block;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #6b7280;
+  margin-bottom: 6px;
+}
+
+.scenario-presets__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.scenario-presets__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border: 1px solid #e5e7eb;
+  border-radius: 4px;
+  background: #f9fafb;
+  transition: background 0.15s;
+}
+
+.scenario-presets__item:hover {
+  background: #f3f4f6;
+}
+
+.scenario-presets__item-name {
+  font-size: 0.8125rem;
+  color: #1f2937;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scenario-presets__apply-btn {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: 1px solid #2563eb;
+  border-radius: 4px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.scenario-presets__apply-btn:hover {
+  background: #1d4ed8;
+}
+
+.scenario-presets__apply-btn:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.scenario-presets__save-section {
+  display: flex;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.scenario-presets__save-input {
+  flex: 1;
+  padding: 6px 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  font-size: 0.8125rem;
+  color: #1f2937;
+  background: #fff;
+}
+
+.scenario-presets__save-input:focus {
+  outline: 2px solid #3b82f6;
+  outline-offset: 1px;
+  border-color: #3b82f6;
+}
+
+.scenario-presets__save-input::placeholder {
+  color: #9ca3af;
+}
+
+.scenario-presets__save-btn {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  background: #fff;
+  color: #374151;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.scenario-presets__save-btn:hover {
+  background: #f3f4f6;
+  border-color: #9ca3af;
+}
+
+.scenario-presets__save-btn:focus-visible {
+  outline: 2px solid #6b7280;
+  outline-offset: 2px;
+}
+
+.scenario-presets__user-section[hidden] {
+  display: none;
+}

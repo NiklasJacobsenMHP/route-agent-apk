@@ -1,0 +1,23 @@
+{
+  "targets": {
+    "default": {
+      "resources": {
+        "runtimes": {
+          "routeagent": {
+            "runtimeId": "routeagent_routeagent-GoPRPM6rns",
+            "runtimeArn": "arn:aws:bedrock-agentcore:eu-west-1:266735802196:runtime/routeagent_routeagent-GoPRPM6rns",
+            "roleArn": "arn:aws:iam::266735802196:role/AgentCore-routeagent-defa-ApplicationAgentRouteagen-FjKXJGDUcpAZ"
+          }
+        },
+        "credentials": {
+          "here-api-key": {
+            "credentialProviderArn": "arn:aws:bedrock-agentcore:eu-west-1:266735802196:token-vault/default/apikeycredentialprovider/here-api-key"
+          }
+        },
+        "stackName": "AgentCore-routeagent-default",
+        "identityKmsKeyArn": "arn:aws:kms:eu-west-1:266735802196:key/635acea7-ef08-4457-b33d-8b909097cd33",
+        "deployHash": "d2e680b536ee8680"
+      }
+    }
+  }
+}

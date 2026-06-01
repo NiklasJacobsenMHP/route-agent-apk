@@ -1,0 +1,106 @@
+default_agent: routeagent_Agent
+agents:
+  routeagent_Agent:
+    name: routeagent_Agent
+    language: python
+    node_version: null
+    entrypoint: /Users/njacobsen/Documents/projects/agentic-development/router-scorer-poc/routeagent/src/main.py
+    deployment_type: direct_code_deploy
+    runtime_type: PYTHON_3_10
+    platform: linux/amd64
+    container_runtime: null
+    source_path: /Users/njacobsen/Documents/projects/agentic-development/router-scorer-poc/routeagent/src
+    aws:
+      execution_role: null
+      execution_role_auto_create: true
+      account: null
+      region: null
+      ecr_repository: null
+      ecr_auto_create: false
+      s3_path: null
+      s3_auto_create: true
+      network_configuration:
+        network_mode: PUBLIC
+        network_mode_config: null
+      protocol_configuration:
+        server_protocol: HTTP
+      observability:
+        enabled: true
+      lifecycle_configuration:
+        idle_runtime_session_timeout: null
+        max_lifetime: null
+    bedrock_agentcore:
+      agent_id: null
+      agent_arn: null
+      agent_session_id: null
+    codebuild:
+      project_name: null
+      execution_role: null
+      source_bucket: null
+    memory:
+      mode: NO_MEMORY
+      memory_id: null
+      memory_arn: null
+      memory_name: null
+      event_expiry_days: 30
+      first_invoke_memory_check_done: false
+      was_created_by_toolkit: false
+    identity:
+      # HERE API key is stored in AgentCore Identity under the name
+      # "here-api-key". The actual key value is set by the operator at
+      # deploy time via the AgentCore CLI or console — it is NEVER stored
+      # in this file, source code, environment variable definitions, or
+      # any other artifact written to disk (R9).
+      credential_providers:
+        - name: here-api-key
+          credential_provider_type: API_KEY
+          # The credential_value field is intentionally absent.
+          # AgentCore Identity holds the secret; the Gateway injects it
+          # as the `apiKey` query parameter on every outbound HERE call.
+      workload: null
+    # ---------------------------------------------------------------------------
+    # AgentCore Gateway — HERE Routing API v8 (OpenAPI target)
+    # ---------------------------------------------------------------------------
+    # The Gateway wraps the HERE endpoints as MCP tools exposed to the agent:
+    #   • here_route    → GET https://router.hereapi.com/v8/routes
+    #   • here_landuse  → GET https://browse.search.hereapi.com/v1/browse
+    #
+    # The HERE API key is injected at call time from AgentCore Identity
+    # (credential provider "here-api-key" above). It never appears in
+    # source code, config files, container images, or logs (R9).
+    gateway:
+      targets:
+        - name: here-routing-v8
+          target_type: OPEN_API
+          open_api_schema: gateway/here_routing_v8.yaml
+          endpoint: https://router.hereapi.com
+          credential_provider_name: here-api-key
+          credential_location: QUERY_PARAM
+          credential_param_name: apiKey
+          mcp_tool_name_prefix: here_route
+          description: >
+            HERE Routing API v8 — provides candidate routes for the
+            Route Shaping Agent. API key injected by AgentCore Identity.
+        - name: here-browse-v1
+          target_type: OPEN_API
+          open_api_schema: gateway/here_browse_v1.yaml
+          endpoint: https://browse.search.hereapi.com
+          credential_provider_name: here-api-key
+          credential_location: QUERY_PARAM
+          credential_param_name: apiKey
+          mcp_tool_name_prefix: here_landuse
+          description: >
+            HERE Browse / POI Proximity API — provides nature-proximity
+            data for scenic scoring. API key injected by AgentCore Identity.
+    aws_jwt:
+      enabled: false
+      audiences: []
+      signing_algorithm: ES384
+      issuer_url: null
+      duration_seconds: 300
+    authorizer_configuration: null
+    request_header_configuration: null
+    oauth_configuration: null
+    api_key_env_var_name: null
+    api_key_credential_provider_name: null
+    is_generated_by_agentcore_create: true

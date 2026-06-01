@@ -1,0 +1,132 @@
+/**
+ * WeatherOverride — Styles for the weather simulation editor.
+ */
+
+.weather-override {
+  padding: 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fff;
+  margin-bottom: 12px;
+}
+
+.weather-override--active {
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+
+.weather-override__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.weather-override__title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #1f2937;
+}
+
+.weather-override__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: #f59e0b;
+  color: #fff;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.weather-override__badge[hidden] {
+  display: none;
+}
+
+.weather-override__form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.weather-override__label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #4b5563;
+}
+
+.weather-override__select,
+.weather-override__input {
+  padding: 6px 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  font-size: 0.8125rem;
+  color: #1f2937;
+  background: #fff;
+}
+
+.weather-override__select:focus,
+.weather-override__input:focus {
+  outline: 2px solid #3b82f6;
+  outline-offset: 1px;
+  border-color: #3b82f6;
+}
+
+.weather-override__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.weather-override__apply-btn,
+.weather-override__clear-btn {
+  flex: 1;
+  padding: 6px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.weather-override__apply-btn {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+}
+
+.weather-override__apply-btn:hover {
+  background: #1d4ed8;
+}
+
+.weather-override__apply-btn:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.weather-override__clear-btn {
+  background: #fff;
+  color: #374151;
+}
+
+.weather-override__clear-btn:hover:not(:disabled) {
+  background: #f3f4f6;
+  border-color: #9ca3af;
+}
+
+.weather-override__clear-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.weather-override__clear-btn:focus-visible {
+  outline: 2px solid #6b7280;
+  outline-offset: 2px;
+}

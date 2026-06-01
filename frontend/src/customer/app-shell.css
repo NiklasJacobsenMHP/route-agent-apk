@@ -1,0 +1,131 @@
+/* ==========================================================================
+   AppShell — Responsive Layout
+   Side-by-side above --breakpoint-side-by-side; stacked below.
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-base);
+  color: var(--color-text-primary);
+  font: var(--text-body-md);
+}
+
+#app {
+  height: 100%;
+}
+
+/* --- Shell grid --- */
+.app-shell {
+  display: grid;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* --- Desktop / wide: map dominant + single control panel on the right ---
+   Breakpoint value must match --breakpoint-side-by-side in theme.css.
+   Change both together when adjusting the responsive threshold. --- */
+@media (min-width: 960px) {
+  .app-shell {
+    grid-template-columns: 1fr minmax(360px, 420px);
+    grid-template-rows: 1fr;
+    grid-template-areas: "map controls";
+  }
+}
+
+/* --- Narrow / mobile: stacked, map on top and always visible --- */
+@media (max-width: 959px) {
+  .app-shell {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(260px, 40vh) 1fr;
+    grid-template-areas:
+      "map"
+      "controls";
+  }
+}
+
+/* --- Region: MapView (always visible, dominant) --- */
+.app-shell__map {
+  grid-area: map;
+  position: relative;
+  min-height: 260px;
+  background: var(--color-base);
+}
+
+/* --- Region: OptionsPanel — repurposed; collapses when empty --- */
+.app-shell__options {
+  display: none;
+}
+
+/* --- Region: ControlsDock — the single control panel --- */
+.app-shell__controls {
+  grid-area: controls;
+  background: var(--color-surface);
+  border-left: 1px solid var(--color-border);
+  overflow-y: auto;
+  min-height: 0;
+}
+
+@media (max-width: 959px) {
+  .app-shell__controls {
+    border-left: none;
+    border-top: 1px solid var(--color-border);
+  }
+}
+
+/* --- Control panel: one coherent top-to-bottom flow --- */
+.control-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+}
+
+.control-panel__header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.control-panel__title {
+  font: var(--text-display-md);
+  color: var(--color-text-primary);
+  margin: 0;
+}
+
+.control-panel__subtitle {
+  font: var(--text-body-sm);
+  color: var(--color-text-secondary);
+  margin: 0;
+}
+
+/* --- Headings use display face --- */
+h1, h2, h3 {
+  font-family: var(--font-display);
+  color: var(--color-text-primary);
+}
+
+/* --- Accent utility --- */
+.accent {
+  color: var(--color-accent);
+}
+
+/* --- Placeholder content for regions (will be replaced by real components) --- */
+.region-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  font: var(--text-body-sm);
+  color: var(--color-text-muted);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}

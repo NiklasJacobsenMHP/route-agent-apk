@@ -1,0 +1,93 @@
+/* ==========================================================================
+   IntentSuggestionsBar — route-reshaping chips (scenic / fun / blend / comfort).
+   Restrained, automotive-grade: amber-edged pills on the dark surface.
+   ========================================================================== */
+
+.intent-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.intent-suggestions[hidden] {
+  display: none;
+}
+
+.intent-suggestions__label {
+  font: var(--text-body-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  margin-right: var(--space-xs);
+}
+
+.intent-suggestions__chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-md);
+  font: var(--text-body-sm);
+  color: var(--color-text-primary);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    opacity var(--duration-fast) var(--ease-out);
+}
+
+.intent-suggestions__chip:hover:not(:disabled),
+.intent-suggestions__chip:focus-visible {
+  border-color: var(--color-accent);
+  background: var(--color-accent-glow);
+  outline: none;
+}
+
+.intent-suggestions__chip:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+.intent-suggestions__chip:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* Loading chip: dim the label and show a spinner in its place. */
+.intent-suggestions__chip--loading {
+  opacity: 0.85;
+  color: var(--color-accent);
+}
+
+.intent-suggestions__chip--loading .intent-suggestions__chip-label {
+  visibility: hidden;
+}
+
+.intent-suggestions__chip--loading::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border: 2px solid var(--color-accent-muted);
+  border-top-color: var(--color-accent);
+  border-radius: 50%;
+  animation: intent-spin 0.7s linear infinite;
+}
+
+@keyframes intent-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intent-suggestions__chip--loading::after {
+    animation: none;
+  }
+}

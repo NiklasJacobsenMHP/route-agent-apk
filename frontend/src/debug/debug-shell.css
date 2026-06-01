@@ -1,0 +1,103 @@
+/**
+ * DebugShell layout and global simulation banner styles.
+ */
+
+.debug-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  width: 100%;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+/* Global simulation banner */
+.debug-shell__banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  background: #dc2626;
+  color: #fff;
+  font-weight: 600;
+  font-size: 0.875rem;
+  letter-spacing: 0.05em;
+  z-index: 1000;
+}
+
+.debug-shell__banner[hidden] {
+  display: none;
+}
+
+.debug-shell__banner-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.debug-shell__banner-text::before {
+  content: "⚠";
+  font-size: 1rem;
+}
+
+.debug-shell__clear-btn {
+  padding: 4px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 4px;
+  background: transparent;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.debug-shell__clear-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.debug-shell__clear-btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* Main content area */
+.debug-shell__content {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.debug-shell__map {
+  flex: 1;
+  min-width: 0;
+}
+
+.debug-shell__overrides {
+  width: 320px;
+  overflow-y: auto;
+  border-left: 1px solid #e5e7eb;
+  padding: 16px;
+  background: #f9fafb;
+}
+
+/* Inspector region */
+.debug-shell__inspector {
+  border-top: 1px solid #e5e7eb;
+  max-height: 40vh;
+  overflow-y: auto;
+  padding: 16px;
+  background: #f3f4f6;
+}
+
+/* Responsive: stack vertically on narrow viewports */
+@media (max-width: 768px) {
+  .debug-shell__content {
+    flex-direction: column;
+  }
+
+  .debug-shell__overrides {
+    width: 100%;
+    border-left: none;
+    border-top: 1px solid #e5e7eb;
+  }
+}

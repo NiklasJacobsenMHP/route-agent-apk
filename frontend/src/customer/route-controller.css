@@ -1,0 +1,56 @@
+/* ==========================================================================
+   RouteController — Summary & Status Styles
+   ========================================================================== */
+
+.route-controller__summary {
+  padding: var(--space-sm) var(--space-md);
+  min-height: 0;
+}
+
+.route-controller__status {
+  padding: 0 var(--space-md);
+}
+
+/* --- Route Summary --- */
+
+.route-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font: var(--text-display-sm);
+  color: var(--color-text-primary);
+}
+
+.route-summary__distance,
+.route-summary__duration {
+  white-space: nowrap;
+}
+
+.route-summary__separator {
+  color: var(--color-text-muted);
+  font-size: 1.25em;
+}
+
+/* --- Route Status --- */
+
+.route-status {
+  padding: var(--space-sm) 0;
+  font: var(--text-body-md);
+  color: var(--color-text-secondary);
+  text-align: center;
+}
+
+.route-status--loading {
+  color: var(--color-text-muted);
+}
+
+.route-status--error {
+  color: var(--color-error);
+  background: var(--color-error-surface);
+  border-radius: var(--radius-sm);
+  padding: var(--space-sm) var(--space-md);
+}
+
+.route-status--empty {
+  color: var(--color-text-muted);
+}

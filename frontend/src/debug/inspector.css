@@ -1,0 +1,257 @@
+/**
+ * Inspector styles — Developer-only panel.
+ * Visually separated from customer-facing content (R4.4):
+ * - Distinct background, border, and badge marking it as developer content
+ * - Monospace font for contract data
+ * - Clear "DEVELOPER ONLY" badge
+ */
+
+.inspector {
+  border: 2px solid #6366f1;
+  border-radius: 8px;
+  background: #1e1b4b;
+  color: #e0e7ff;
+  font-family: system-ui, -apple-system, sans-serif;
+  overflow: hidden;
+}
+
+.inspector[data-developer-panel="true"] {
+  /* Reinforces developer-only separation */
+  box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.3);
+}
+
+/* Header */
+.inspector__header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: #312e81;
+  border-bottom: 1px solid #4338ca;
+}
+
+.inspector__title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #c7d2fe;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.inspector__dev-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.inspector__collapse-btn {
+  margin-left: auto;
+  padding: 4px 8px;
+  border: 1px solid #4338ca;
+  border-radius: 4px;
+  background: transparent;
+  color: #a5b4fc;
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.inspector__collapse-btn:hover {
+  background: rgba(99, 102, 241, 0.2);
+}
+
+.inspector__collapse-btn:focus-visible {
+  outline: 2px solid #818cf8;
+  outline-offset: 2px;
+}
+
+/* Body */
+.inspector__body {
+  padding: 16px;
+}
+
+.inspector__body[hidden] {
+  display: none;
+}
+
+/* Map section (independent panel per R4.2) */
+.inspector__map-section {
+  margin-bottom: 16px;
+  border: 1px solid #4338ca;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #0f0e2a;
+}
+
+.inspector__map-container {
+  min-height: 200px;
+  position: relative;
+}
+
+.inspector__map-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+  padding: 16px;
+  color: #fca5a5;
+  font-size: 0.875rem;
+  text-align: center;
+  background: #1c1917;
+}
+
+.inspector__waypoint-list {
+  list-style: none;
+  margin: 0;
+  padding: 12px;
+}
+
+.inspector__waypoint {
+  padding: 4px 8px;
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  font-size: 0.8rem;
+  color: #c7d2fe;
+}
+
+.inspector__waypoint--origin {
+  color: #86efac;
+}
+
+.inspector__waypoint--destination {
+  color: #fca5a5;
+}
+
+.inspector__waypoint--via {
+  color: #fde68a;
+}
+
+/* Contract section */
+.inspector__contract-section {
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  font-size: 0.8rem;
+}
+
+.inspector__section {
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #312e81;
+}
+
+.inspector__section:last-child {
+  border-bottom: none;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+
+.inspector__section-heading {
+  margin: 0 0 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #a5b4fc;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.inspector__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.inspector__table tr {
+  border-bottom: 1px solid rgba(67, 56, 202, 0.3);
+}
+
+.inspector__table tr:last-child {
+  border-bottom: none;
+}
+
+.inspector__label {
+  padding: 4px 8px 4px 0;
+  color: #a5b4fc;
+  font-weight: 500;
+  white-space: nowrap;
+  vertical-align: top;
+}
+
+.inspector__value {
+  padding: 4px 0;
+  color: #e0e7ff;
+  word-break: break-word;
+}
+
+.inspector__empty,
+.inspector__empty-field {
+  color: #6366f1;
+  font-style: italic;
+  font-size: 0.8rem;
+}
+
+/* Advisories */
+.inspector__advisories-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.inspector__advisory-item {
+  padding: 4px 8px;
+  margin-bottom: 4px;
+  border-left: 3px solid #f59e0b;
+  background: rgba(245, 158, 11, 0.1);
+  border-radius: 0 4px 4px 0;
+  color: #fde68a;
+  font-size: 0.8rem;
+}
+
+/* Error section (R4.3) */
+.inspector__error-section {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid #dc2626;
+  border-radius: 6px;
+  background: #1c0a0a;
+}
+
+.inspector__error-section[hidden] {
+  display: none;
+}
+
+.inspector__error-header {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #fca5a5;
+  text-transform: uppercase;
+}
+
+.inspector__error-content {
+  margin: 0;
+  padding: 8px;
+  border-radius: 4px;
+  background: #0c0404;
+  color: #fecaca;
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: auto;
+}
+
+/* Responsive: narrow viewport stacking (R4.2) */
+@media (max-width: 768px) {
+  .inspector__map-section {
+    margin-bottom: 12px;
+  }
+
+  .inspector__body {
+    padding: 12px;
+  }
+}
