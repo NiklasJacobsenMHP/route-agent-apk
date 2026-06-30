@@ -13,7 +13,7 @@ import { dirname, resolve } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const themeCss = readFileSync(resolve(here, 'theme.css'), 'utf8');
-const customerHtml = readFileSync(resolve(here, '../../customer.html'), 'utf8');
+const customerHtml = readFileSync(resolve(here, '../../index.html'), 'utf8');
 
 /** Extract a `--token: value;` from the :root block. */
 function token(name) {

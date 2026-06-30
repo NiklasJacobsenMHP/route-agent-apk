@@ -6,7 +6,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'index.html'),
-        customer: resolve(__dirname, 'customer.html'),
+        debug: resolve(__dirname, 'debug-view.html'),
       },
     },
   },
