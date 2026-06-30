@@ -2,167 +2,111 @@
 
 ## Overview
 
-The application maintains all state in-memory using JavaScript closures. There is no external state library, no Redux/MobX pattern, and no browser storage (localStorage, IndexedDB, cookies). State resets completely on activity/page reload.
+The application maintains all state in-memory using a Hilt-injected `RouteViewModel` and Kotlin `StateFlow`. There is no external state library, no persistence (SharedPreferences, Room, DataStore), and no browser storage. State resets completely on process death / activity recreation.
+
+> Note: a previous revision held state in JavaScript closures inside a WebView (`RouteController.js`, etc.). That model has been replaced by the Compose + ViewModel architecture described here.
 
 ## State Ownership Model
 
-Each component owns its own local state. Cross-component coordination happens through explicit callback wiring in the entry point (`main.js`).
+`RouteViewModel` is the single owner of request lifecycle and route state. Composables observe its `StateFlow`s and dispatch user actions back as method calls. Cross-cutting concerns (cluster navigation) are delegated to `NavigationStateManager`.
 
-### RouteController — Central State Owner
+### RouteViewModel — Central State Owner
 
-The `RouteController` is the single owner of request lifecycle and route contract state:
+```kotlin
+// android/app/src/main/kotlin/.../viewmodel/RouteViewModel.kt
+@HiltViewModel
+class RouteViewModel @Inject constructor(
+    private val routeRepository: RouteRepository,
+    private val placeRepository: PlaceRepository,
+    private val locationRepository: LocationRepository,
+    private val navigationStateManager: NavigationStateManager
+) : ViewModel() {
 
-```javascript
-// frontend/src/customer/RouteController.js
-export function createRouteController(deps) {
-  let currentContract = null;  // The active route contract
-  let isLoading = false;       // Request in-flight guard
-  let lastOrigin = '';         // Retained for conversational re-routing
-  let lastDestination = '';
-  let lastVehicle = undefined;
+    val uiState: StateFlow<RouteUiState>             // Idle | Loading | Success | Error
+    val suggestions: StateFlow<List<PlaceSuggestion>> // autocomplete results
+    val currentLocation: StateFlow<LatLng?>           // GPS position (origin source)
 
-  return {
-    handleStructuredSubmit(request),
-    handleConversationalSubmit(text),
-    getContract(),
-    destroy()
-  };
+    // Retained across re-routes for intent chips:
+    private var lastOrigin: String? = null
+    private var lastDestination: String? = null
+    private var selectedDestinationCoordinate: LatLng? = null
+    private var autocompleteJob: Job? = null
 }
 ```
 
-State transitions:
-- `null` → loading → contract (success)
-- `null` → loading → `null` (error/empty)
-- contract → loading → new contract (re-route)
+### UI State Machine (`RouteUiState`)
 
-### MapView — Render State
-
-MapView tracks its own render state (current markers, route presence):
-
-```javascript
-let currentMarkers = [];
-let hasRoute = false;
+```kotlin
+sealed interface RouteUiState {
+    data object Idle : RouteUiState
+    data object Loading : RouteUiState
+    data class Success(val route: RouteResult, val showIntentChips: Boolean = true) : RouteUiState
+    data class Error(val type: RouteErrorType, val message: String) : RouteUiState
+}
 ```
 
-It never computes geometry — it renders strictly from the contract passed via `setRoute()`.
+Transitions:
+- `Idle/Success/Error` → `Loading` → `Success` (route found)
+- `Idle/Success/Error` → `Loading` → `Error` (failure or 30 s timeout)
 
-### AgentControls — Input Mode State
+### Map Render State
 
-Manages the voice/text input mode FSM:
+`RouteMapView` is a stateless consumer: it reacts to `routeResult` and `userLocation` via `LaunchedEffect` and delegates all drawing to `MapController`. It computes no geometry itself — it renders strictly from the `RouteResult`.
 
-```javascript
-let mode = 'idle';       // 'idle' | 'text' | 'voice'
-let hasSubmitted = false; // Controls reply surface visibility
-let retainedText = '';   // Preserved when switching to voice mode
+### Destination Input State
+
+The destination text is local Compose state (`remember { mutableStateOf("") }`) in `MapScreen`. The selected coordinate is held in the ViewModel and cleared whenever the user edits the field, preventing stale coordinates from being sent.
+
+### Autocomplete State
+
+Debounced (300 ms) in the ViewModel via a cancellable `autocompleteJob`; queries shorter than 3 characters clear the suggestions list.
+
+## Wiring Pattern (Hilt + Compose)
+
+There is no manual `main.js`-style wiring. Hilt provides dependencies; Compose wires UI to the ViewModel:
+
+```kotlin
+// MainActivity → MapScreen
+setContent { RouteNavigatorTheme { MapScreen() } }
+
+// MapScreen obtains the ViewModel and collects state
+@Composable
+fun MapScreen(viewModel: RouteViewModel = hiltViewModel()) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
+    val currentLocation by viewModel.currentLocation.collectAsStateWithLifecycle()
+    // ...
+}
 ```
 
-### MainControls — Coordinate Storage
-
-Stores selected place coordinates tied to input elements:
-
-```javascript
-const storedLocations = new Map();  // HTMLInputElement → StoredLocation
-```
-
-Cleared on manual text edits to prevent stale coordinates from being sent.
-
-### IntentSuggestionsBar — Loading State
-
-```javascript
-let isLoading = false;  // Prevents concurrent chip activations
-```
-
-## Wiring Pattern (Entry Point)
-
-The `main.js` entry point creates all components and wires them together via callbacks:
-
-```javascript
-// frontend/src/customer/main.js
-
-// 1. Create layout
-const { mapRegion, controlsRegion } = createAppShell(app);
-
-// 2. Create MapView
-const mapView = createMapView(mapRegion);
-
-// 3. Create RouteController with cross-component callbacks
-const routeController = createRouteController({
-  mapView,
-  agentControls,
-  summaryContainer,
-  statusContainer,
-  onRouteAvailable: () => {
-    intentSuggestions.show();
-    agentControls.showIntentSuggestions();
-  },
-  onRouteCleared: () => {
-    intentSuggestions.hide();
-    agentControls.hideIntentSuggestions();
-  },
-});
-
-// 4. Wire MainControls → RouteController
-const mainControls = createMainControls(routeFormMount, {
-  getVehicleType: () => 'non-sporty',
-  onSubmit: (request) => routeController.handleStructuredSubmit(request),
-});
-
-// 5. Wire AgentControls → RouteController
-const agentControls = createAgentControls(agentMount, {
-  onSubmit: (text) => routeController.handleConversationalSubmit(text),
-});
-
-// 6. Wire IntentChips → RouteController
-const intentSuggestions = createIntentSuggestionsBar({
-  container: intentSuggestionsContainer,
-  onIntentSelect: (intent) =>
-    routeController.handleConversationalSubmit(`make it ${intent}`),
-});
-```
+Dependency bindings live in `di/AppModule.kt` (`OkHttpClient`, `Json`, agent endpoint) and `BindingsModule` (repository/service interface bindings).
 
 ## Data Flow Sequence
 
-### Structured Route Request
+### Route Request
 
-1. Driver fills form, clicks "Find route"
-2. `MainControls.onSubmit()` → `routeController.handleStructuredSubmit(request)`
-3. RouteController sets `isLoading = true`, clears existing contract
-4. `onRouteCleared()` fires → hides intent chips
-5. `invokeAgent(payload)` fires API call
-6. On success: `currentContract = sanitizeContract(response)`
-7. `mapView.setRoute(contract)` renders route
-8. `onRouteAvailable()` fires → shows intent chips
-9. Reasoning text shown in AgentControls
+1. Driver enters a destination (or picks an autocomplete suggestion) and submits (IME "Go").
+2. `MapScreen` calls `viewModel.onRouteRequested(dest, "route to destination")`.
+3. ViewModel uses current GPS as origin, sets `Loading`, and guards against concurrent requests.
+4. `routeRepository.requestRoute(...)` runs under a 30 s timeout.
+5. On success: `lastOrigin`/`lastDestination` are retained and `uiState = Success(route)`.
+6. `RouteMapView` draws the route/markers and fits bounds; `NavigationStateManager.startNavigation` runs.
 
-### Conversational Re-Route
+### Intent Chip Re-Route
 
-1. Driver types "make it fun" or taps a chip
-2. `AgentControls.onSubmit()` → `routeController.handleConversationalSubmit(text)`
-3. RouteController reuses `lastOrigin`, `lastDestination`, `lastVehicle`
-4. Same API call + render flow as above
+1. Driver taps a chip (Scenic/Fun/Balanced/Comfort).
+2. `viewModel.onIntentChipSelected(intent)` reuses `lastOrigin`/`lastDestination` (no-op if none).
+3. Re-routes with `intent.prompt` through the same request flow.
 
-## Contract Sanitization
+## Contract Sanitization (by construction)
 
-The RouteController strips internal scoring fields before storing the contract:
-
-```javascript
-// frontend/src/customer/RouteController.js
-export function sanitizeContract(response) {
-  if (!response || !response.route) return null;
-  const { polyline, waypoints, summary } = response.route;
-  return {
-    polyline,
-    waypoints: waypoints || [],
-    summary: summary ? { distance_m: summary.distance_m, duration_s: summary.duration_s } : undefined,
-  };
-}
-```
+There is no explicit sanitizer function. The Kotlin `ShapingData` model only deserializes `intent`, `assumed_default`, and `rationale`; the JSON parser uses `ignoreUnknownKeys = true`. `RouteRepository` maps only driver-facing fields into `RouteResult`, so internal `shaping.scores`/`shaping.weights` never reach the UI.
 
 ## AAOS-Specific Considerations
 
-- **Activity lifecycle**: On Android, activities can be destroyed and recreated. Since all state is in-memory, a recreated activity starts fresh. Consider persisting the last origin/destination to `savedInstanceState` for continuity.
-- **Configuration changes**: Automotive displays don't typically rotate, but day/night mode changes may trigger activity recreation. The WebView should handle this gracefully.
-- **No background state**: The app does not maintain state when backgrounded. Re-foregrounding shows the initial empty state.
+- **Activity lifecycle**: Compose + ViewModel survive configuration changes; the ViewModel is cleared (and cluster navigation stopped) when the activity is finally destroyed (`onCleared`).
+- **Process death**: All state is in-memory, so a fresh process starts at `Idle`. Consider `SavedStateHandle` if last-destination continuity becomes a requirement.
+- **Cluster sync**: `RouteViewModel` observes `uiState` to start/stop `NavigationStateManager`, and forwards each GPS update for distance-to-next-turn.
 
 ## Cross-References
 
