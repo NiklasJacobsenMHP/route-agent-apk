@@ -2,197 +2,134 @@
 
 ## Overview
 
-The AAOS APK wraps the existing Vanilla JS frontend in an Android WebView activity. The build pipeline compiles the web assets with Vite, then packages them inside an Android project that targets the AAOS platform.
+The AAOS APK is a **native Android application** built with Gradle (Kotlin DSL), Jetpack Compose, and Hilt. There is no web build step — the previous two-stage "Vite bundle → copy into WebView assets" pipeline has been removed. The app compiles directly to an APK that targets the AAOS platform.
 
-## Current Web Build
+## Toolchain
 
-### Dependencies
+From `android/HANDOFF.md`:
 
-```json
-{
-  "dependencies": {
-    "@here/flexpolyline": "^0.1.0",
-    "leaflet": "^1.9.4",
-    "maplibre-gl": "^4.7.1"
-  },
-  "devDependencies": {
-    "jsdom": "^25.0.1",
-    "vite": "^8.0.12",
-    "vitest": "^3.2.1"
-  }
-}
-```
+- **JDK**: Temurin 17
+- **Android SDK**: platforms;android-34, build-tools;34.0.0
+- **Gradle**: 8.5 (via the `./gradlew` wrapper in `android/`)
+- **Build command**: `cd android && ./gradlew assembleDebug`
+- `JAVA_HOME` is set in `android/gradle.properties`; the SDK path in `android/local.properties`
 
-Note: `leaflet` is a legacy dependency; the active frontend uses MapLibre GL JS exclusively.
-
-### Vite Configuration
-
-```javascript
-// frontend/vite.config.js
-export default defineConfig({
-  build: {
-    rollupOptions: {
-      input: {
-        main: resolve(__dirname, 'index.html'),
-      },
-    },
-  },
-  server: {
-    proxy: {
-      '/api/invoke': {
-        target: 'http://localhost:8081',
-        changeOrigin: true,
-        rewrite: (path) => '/invocations',
-        headers: { 'X-Agentcore-Local': 'true' },
-      },
-    },
-  },
-});
-```
-
-### Build Output
-
-```bash
-cd frontend && npm run build
-# Output: frontend/dist/
-#   ├── index.html
-#   ├── assets/
-#   │   ├── index-[hash].js
-#   │   └── index-[hash].css
-#   └── (public assets: favicon, icons)
-```
-
-## AAOS APK Structure
-
-### Proposed Project Layout
+## Project Layout
 
 ```
-android/
-├── app/
-│   ├── src/main/
-│   │   ├── java/com/routenavigator/aaos/
-│   │   │   ├── MainActivity.kt
-│   │   │   ├── WebViewActivity.kt
-│   │   │   └── NetworkConfig.kt
-│   │   ├── assets/
-│   │   │   └── web/              ← Vite dist/ output copied here
-│   │   │       ├── index.html
-│   │   │       └── assets/
-│   │   ├── res/
-│   │   │   ├── values/
-│   │   │   └── xml/
-│   │   │       └── network_security_config.xml
-│   │   └── AndroidManifest.xml
-│   └── build.gradle.kts
-├── build.gradle.kts
-├── settings.gradle.kts
-└── gradle/
+android/app/src/main/kotlin/com/routenavigator/aaos/
+├── RouteNavigatorApp.kt        # @HiltAndroidApp Application
+├── MainActivity.kt             # @AndroidEntryPoint → setContent { MapScreen() }
+├── di/AppModule.kt             # Hilt providers + interface bindings
+├── data/
+│   ├── api/                    # ApiModels, SSEParser, AgentApiService
+│   ├── location/               # LocationRepository (FusedLocationProvider)
+│   ├── polyline/               # FlexPolylineDecoder
+│   └── repository/             # RouteRepository, PlaceRepository
+├── viewmodel/                  # RouteViewModel, RouteUiState
+├── ui/
+│   ├── map/                    # RouteMapView, MapController (MapLibre Native)
+│   ├── screens/                # MapScreen
+│   ├── components/             # AutocompleteDropdown, IntentChipsBar, RouteSummary, LoadingOverlay
+│   └── theme/                  # Color, Type, Theme
+└── navigation/                 # CarNavigationService, NavigationStateManager, NavigationScreen
 ```
 
-### AndroidManifest.xml Essentials
-
-```xml
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.routenavigator.aaos">
-
-    <uses-permission android:name="android.permission.INTERNET" />
-
-    <uses-feature android:name="android.hardware.type.automotive" android:required="true" />
-
-    <application
-        android:label="Route Navigator"
-        android:networkSecurityConfig="@xml/network_security_config"
-        android:usesCleartextTraffic="false">
-
-        <activity
-            android:name=".WebViewActivity"
-            android:exported="true"
-            android:configChanges="orientation|screenSize|uiMode">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.CAR_LAUNCHER" />
-            </intent-filter>
-        </activity>
-    </application>
-</manifest>
-```
-
-### WebView Activity
-
-```kotlin
-class WebViewActivity : Activity() {
-    private lateinit var webView: WebView
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        webView = WebView(this).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.allowFileAccess = true
-            settings.mediaPlaybackRequiresUserGesture = false
-            webViewClient = WebViewClient()
-        }
-        setContentView(webView)
-        webView.loadUrl("file:///android_asset/web/index.html")
-    }
-}
-```
-
-## Build Pipeline
-
-### Two-Stage Build
-
-1. **Web assets** — Vite bundles the SPA with the AAOS-specific endpoint baked in:
-   ```bash
-   VITE_AGENT_ENDPOINT=https://your-api-gateway.execute-api.eu-west-1.amazonaws.com/prod/invoke \
-     npm run build
-   ```
-
-2. **Android APK** — Gradle assembles the APK with web assets in `assets/web/`:
-   ```bash
-   cp -r frontend/dist/* android/app/src/main/assets/web/
-   cd android && ./gradlew assembleRelease
-   ```
-
-### Gradle Configuration
+## Gradle Configuration
 
 ```kotlin
 // android/app/build.gradle.kts
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("com.google.dagger.hilt.android")
+    id("org.jetbrains.kotlin.plugin.serialization")
+    kotlin("kapt")
+}
+
 android {
+    namespace = "com.routenavigator.aaos"
     compileSdk = 34
     defaultConfig {
         applicationId = "com.routenavigator.aaos"
-        minSdk = 28          // AAOS minimum
+        minSdk = 29          // AAOS target
         targetSdk = 34
         versionCode = 1
         versionName = "1.0.0"
+        buildConfigField("String", "AGENT_ENDPOINT_URL",
+            "\"https://api.routenavigator.example.com/agent\"")
     }
-    buildTypes {
-        release {
-            isMinifyEnabled = false  // WebView assets are pre-minified by Vite
-        }
+    buildFeatures { compose = true; buildConfig = true }
+    composeOptions { kotlinCompilerExtensionVersion = "1.5.8" }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
+    kotlinOptions { jvmTarget = "17" }
 }
 ```
 
-## Environment Configuration
+### Key Dependencies
 
-The endpoint URL must be injected at web build time via Vite's environment variable system:
+- Jetpack Compose (BOM `2024.02.00`), Material3, Activity/Lifecycle Compose
+- Hilt `2.50` (+ `hilt-navigation-compose`)
+- OkHttp `4.12.0`
+- kotlinx-serialization-json `1.6.2`
+- MapLibre Native Android SDK `org.maplibre.gl:android-sdk:11.0.0`
+- Car App Library `androidx.car.app:app:1.4.0` and `app-automotive:1.4.0`
+- Play Services Location `21.1.0`
+- Coroutines `1.7.3`
+
+## Configuration Injection
+
+The agent endpoint is baked in at build time via `buildConfigField` and read through Hilt (`@Named("agentEndpoint")`). For multiple environments, override `AGENT_ENDPOINT_URL` per build type/flavor or via a Gradle property in CI.
+
+## Build Pipeline
+
+Single-stage Gradle build:
 
 ```bash
-# .env.production (committed, non-secret)
-VITE_AGENT_ENDPOINT=https://api.routenavigator.example.com/invoke
+cd android
+./gradlew assembleDebug      # debug APK
+./gradlew assembleRelease    # release APK (configure signing first)
 ```
 
-For different environments (dev, staging, production), use separate `.env` files or CI variable injection.
+Output: `android/app/build/outputs/apk/`.
 
 ## APK Signing
 
 For AAOS distribution:
 - Use a platform signing key if distributing as a system app
-- Use a standard release keystore for sideloading or Play Store distribution
-- Ensure the signing certificate is registered with any API Gateway client verification
+- Use a standard release keystore for sideloading or store distribution
+- Register the signing certificate with any API Gateway client verification
+
+## Manifest Essentials
+
+```xml
+<!-- android/app/src/main/AndroidManifest.xml -->
+<uses-feature android:name="android.hardware.type.automotive" android:required="true" />
+
+<application android:name=".RouteNavigatorApp" android:usesCleartextTraffic="false" ...>
+    <activity android:name=".MainActivity" android:exported="true">
+        <meta-data android:name="distractionOptimized" android:value="true" />
+        <intent-filter>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+            <category android:name="android.intent.category.CAR_LAUNCHER" />
+        </intent-filter>
+    </activity>
+
+    <service android:name=".navigation.CarNavigationService" android:exported="true">
+        <intent-filter>
+            <action android:name="androidx.car.app.CarAppService" />
+            <category android:name="androidx.car.app.category.NAVIGATION" />
+        </intent-filter>
+    </service>
+
+    <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="1" />
+    <meta-data android:name="com.android.automotive" android:resource="@xml/automotive_app_desc" />
+</application>
+```
 
 ## Cross-References
 

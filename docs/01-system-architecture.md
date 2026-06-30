@@ -2,27 +2,32 @@
 
 ## Overview
 
-The Route Navigator APK is an Android Automotive OS application that provides an in-vehicle navigation experience. The app renders a map-centric interface where drivers enter origin/destination, express a driving intent (scenic, fun, balanced, comfort), and receive an AI-shaped route. All intelligence runs on AWS cloud; the APK is a thin presentation layer.
+The Route Navigator APK is an Android Automotive OS application that provides an in-vehicle navigation experience. The app renders a map-centric interface where the driver enters a destination (origin is the vehicle's GPS position), expresses a driving intent (scenic, fun, balanced, comfort), and receives an AI-shaped route. All intelligence runs on AWS cloud; the APK is a thin presentation layer.
 
 ## High-Level Architecture
 
 The system follows a client-server split:
 
-- **AAOS APK (this project)** — Android WebView-based frontend rendering a Vanilla JS SPA. Communicates exclusively through a single HTTPS endpoint.
+- **AAOS APK (this project)** — A **native Android app** built with Kotlin and Jetpack Compose. Maps render with the **MapLibre Native** Android SDK; networking uses OkHttp; dependency injection uses Hilt. Communicates exclusively through a single HTTPS endpoint.
 - **AWS Cloud Agent** — A Python-based Bedrock AgentCore Runtime that handles intent parsing (LLM), route generation (HERE API), deterministic scoring, reshaping, and response assembly.
 
 ## Component Topology
 
 ```
-┌─────────────────────────────────────┐
-│          AAOS APK (WebView)         │
-│                                     │
-│  AppShell → MapView + ControlPanel  │
-│       │                             │
-│  RouteController (state owner)      │
-│       │                             │
-│  agent.js → POST /api/invoke        │
-└──────────────┬──────────────────────┘
+┌─────────────────────────────────────────┐
+│        AAOS APK (native Compose)         │
+│                                          │
+│  MainActivity → MapScreen (Compose)      │
+│       │            ├── RouteMapView      │
+│       │            │   (MapLibre Native) │
+│       │            └── side panel UI     │
+│  RouteViewModel (state owner, StateFlow) │
+│       │                                  │
+│  RouteRepository → AgentApiService       │
+│       │              (OkHttp POST)       │
+│  NavigationStateManager → Car App Lib    │
+│       │              (instrument cluster)│
+└──────────────┬───────────────────────────┘
                │ HTTPS (JSON / SSE)
                ▼
 ┌─────────────────────────────────────┐
@@ -37,23 +42,23 @@ The system follows a client-server split:
 
 ## Data Flow
 
-1. Driver sets origin/destination and optionally types a driving intent.
-2. APK POSTs a JSON payload to the agent endpoint.
-3. Agent classifies intent, generates/scores/reshapes routes, builds a response contract.
-4. APK receives the contract (polyline, waypoints, summary, rationale) and renders it on-map.
+1. The vehicle's GPS position becomes the origin; the driver enters a destination (with autocomplete) and optionally selects a driving intent.
+2. `RouteViewModel` asks `RouteRepository` to build a request, which `AgentApiService` POSTs to the agent endpoint.
+3. The agent classifies intent, generates/scores/reshapes routes, and builds a response contract.
+4. `RouteRepository` decodes the polyline and maps the contract to domain models; `MapScreen`/`RouteMapView` render the route, and `NavigationStateManager` forwards turn-by-turn data to the AAOS instrument cluster.
 
 ## Key Architectural Decisions
 
-### WebView SPA vs Native
+### Native Compose UI vs WebView
 
-The frontend is a Vanilla JS SPA loaded inside an Android WebView. This approach:
-- Allows code reuse from the existing web frontend
-- Simplifies map rendering (MapLibre GL JS works natively in WebView)
-- Reduces AAOS-specific development effort
+The frontend is a native Kotlin + Jetpack Compose app (it previously was a Vanilla-JS SPA in a WebView). This approach:
+- Uses MapLibre Native (`org.maplibre.gl:android-sdk`) for hardware-accelerated map rendering without a WebView/WebGL dependency
+- Integrates directly with AAOS platform APIs (Car App Library, FusedLocationProvider)
+- Gives precise control over distraction-optimized layout, touch targets, and typography
 
 ### Single Endpoint API
 
-All communication funnels through one endpoint (`/api/invoke`). The payload discriminates operations:
+All communication funnels through one endpoint (`BuildConfig.AGENT_ENDPOINT_URL`). The payload discriminates operations:
 - Route requests: `{prompt, origin, destination, vehicle}`
 - Place autocomplete: `{op: "autosuggest", q, at, limit}`
 
@@ -63,7 +68,7 @@ The cloud agent is fully stateless per-request. No session or conversation histo
 
 ### No Local Storage
 
-All state is in-memory. The APK never persists to SharedPreferences, local files, or databases. Navigation state is transient and resets on activity recreation.
+All state is in-memory, held in `RouteViewModel` via Kotlin `StateFlow`. The APK never persists to SharedPreferences, local files, or databases. Navigation state is transient and resets on process death / activity recreation.
 
 ## Cross-References
 

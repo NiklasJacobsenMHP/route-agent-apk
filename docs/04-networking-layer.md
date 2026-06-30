@@ -2,142 +2,119 @@
 
 ## Overview
 
-The APK's network communication is minimal by design. All intelligence resides on the AWS cloud agent; the APK only needs to reach one endpoint. This document covers the network architecture, authentication considerations, tile loading, and offline behavior.
+The APK's network communication is minimal by design. All intelligence resides on the AWS cloud agent; the APK only needs to reach one endpoint. Networking is implemented natively with **OkHttp** and **kotlinx-serialization**, wired through Hilt. This document covers the network architecture, authentication considerations, tile loading, and offline behavior.
 
 ## Endpoint Configuration
 
 ### Agent API Endpoint
 
-The single API endpoint is configured at build time:
+The single API endpoint is a build-time `BuildConfig` field, provided via Hilt:
 
-```javascript
-// frontend/src/agent.js
-const AGENT_ENDPOINT = import.meta.env.VITE_AGENT_ENDPOINT || '/api/invoke';
+```kotlin
+// android/app/build.gradle.kts
+buildConfigField(
+    "String",
+    "AGENT_ENDPOINT_URL",
+    "\"https://api.routenavigator.example.com/agent\""
+)
+
+// android/app/src/main/kotlin/.../di/AppModule.kt
+@Provides @Singleton @Named("agentEndpoint")
+fun provideAgentEndpointUrl(): String = BuildConfig.AGENT_ENDPOINT_URL
 ```
 
-For the AAOS APK build, this must resolve to the deployed AgentCore Runtime:
-```
-https://bedrock-agentcore.eu-west-1.amazonaws.com/runtimes/{runtime-arn}/invocations
-```
+For production this resolves to the deployed AgentCore Runtime (typically behind an API Gateway).
 
 ### Map Tile Source
 
-The map uses OpenStreetMap raster tiles (no API key required):
+The map uses MapLibre Native with a vector style loaded at runtime:
 
-```javascript
-// frontend/src/customer/mapAdapter.js
-sources: {
-  'osm-tiles': {
-    type: 'raster',
-    tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-    tileSize: 256,
-  },
-}
+```kotlin
+// android/app/src/main/kotlin/.../ui/map/MapView.kt
+private const val MAP_STYLE_URL = "https://demotiles.maplibre.org/style.json"
 ```
 
-For the AAOS APK, consider using a self-hosted tile server or a commercial provider (Mapbox, HERE) for reliability and offline caching.
+For production AAOS deployment, consider a self-hosted style/tile server or a commercial provider (e.g. MapTiler, HERE) for reliability, styling control, and offline caching.
 
 ## Request/Response Flow
 
 ### Invoking the Agent
 
-```javascript
-// frontend/src/agent.js
-export async function invokeAgent(payload) {
-  const response = await fetch(AGENT_ENDPOINT, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
+`AgentApiService` issues an OkHttp `POST` with a serialized JSON body and routes the response body through `SSEParser` (which handles both `application/json` and `text/event-stream`):
 
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-  }
-
-  const contentType = response.headers.get('content-type') || '';
-
-  if (contentType.includes('text/event-stream')) {
-    return parseSSEResponse(response);
-  }
-  if (contentType.includes('application/json')) {
-    return response.json();
-  }
-  return parseResponseText(await response.text());
-}
+```kotlin
+// android/app/src/main/kotlin/.../data/api/AgentApiService.kt
+override suspend fun requestRoute(request: RouteRequest): Result<RouteResponse> =
+    withContext(Dispatchers.IO) {
+        val body = json.encodeToString(request).toRequestBody(jsonMediaType)
+        val httpRequest = Request.Builder()
+            .url(endpointUrl)
+            .post(body)
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json, text/event-stream")
+            .build()
+        val response = client.newCall(httpRequest).execute()
+        // ...map errors / parse via SSEParser...
+    }
 ```
+
+Failures are mapped to a `RouteException` carrying a `RouteErrorType` (`NETWORK_ERROR`, `NO_ROUTE_FOUND`, `INVALID_INPUT`, `SERVER_ERROR`).
 
 ### Place Autocomplete
 
-Autocomplete queries go through the same endpoint. The HERE API key is never exposed to the client:
+Autocomplete queries go through the same endpoint with `op = "autosuggest"`. The HERE API key is never exposed to the client. On any failure, `searchPlaces` returns an empty list so the dropdown simply closes:
 
-```javascript
-// frontend/src/customer/autosuggest.js
-export async function fetchPlaceSuggestions(query, bias, opts = {}) {
-  const body = { op: 'autosuggest', q: query, limit: 5 };
-  if (bias) body.at = `${bias.lat},${bias.lng}`;
-
-  const response = await fetch(AGENT_ENDPOINT, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal: opts.signal,
-  });
-
-  if (!response.ok) return [];
-  const data = await parsePayload(response);
-  return Array.isArray(data?.items) ? data.items : [];
-}
+```kotlin
+override suspend fun searchPlaces(query: String, at: String?, limit: Int): Result<List<PlaceSuggestion>> =
+    withContext(Dispatchers.IO) {
+        val request = AutosuggestRequest(op = "autosuggest", q = query, at = at, limit = limit)
+        // ...POST, then SSEParser.parseAutosuggest(...)...
+    }
 ```
 
 ## Authentication for AAOS
 
-The current web frontend relies on a Vite dev proxy or direct browser calls. For the AAOS APK, authentication must be handled differently:
+The current build sends plain HTTPS POSTs with no auth header (hackathon simplification). For production, authentication should be added at the network boundary:
 
 ### Options
 
-1. **API Gateway + IAM Auth** — Place an API Gateway in front of AgentCore, use Cognito or IAM-based auth with tokens stored in the Android Keystore.
-2. **Pre-signed URLs** — Generate short-lived pre-signed request URLs from a companion auth service.
-3. **Custom Auth Header** — The APK obtains a JWT at launch and attaches it to every request.
+1. **API Gateway + Cognito/IAM** — Place an API Gateway in front of AgentCore; attach Cognito ID tokens or SigV4-signed requests.
+2. **Pre-signed URLs** — Generate short-lived signed request URLs from a companion auth service.
+3. **Custom Auth Header** — Obtain a JWT at launch and attach it as a `Bearer` token via an OkHttp interceptor.
 
 ### Recommendation
 
-Use an API Gateway with Cognito User Pool tokens. The Android app authenticates via Cognito at launch, obtains an ID token, and passes it as a `Bearer` token in the `Authorization` header. The gateway validates the token before proxying to AgentCore.
+Use an API Gateway with Cognito User Pool tokens. Add an OkHttp `Interceptor` that attaches the `Authorization: Bearer <id-token>` header and refreshes silently; store the refresh token in the Android Keystore.
 
-## SSE Handling on Android WebView
+## OkHttp Client Configuration
 
-Android WebView supports `fetch()` with streaming bodies on API 24+. The SSE parsing logic in `agent.js` uses `ReadableStream`:
+A single `OkHttpClient` is provided as a Hilt singleton with 30 s timeouts:
 
-```javascript
-const reader = response.body.getReader();
-const decoder = new TextDecoder();
+```kotlin
+// android/app/src/main/kotlin/.../di/AppModule.kt
+OkHttpClient.Builder()
+    .connectTimeout(30, TimeUnit.SECONDS)
+    .readTimeout(30, TimeUnit.SECONDS)
+    .writeTimeout(30, TimeUnit.SECONDS)
+    .build()
 ```
-
-This works in modern WebView (Chromium-based). Verify compatibility with the target AAOS system image.
 
 ## Timeout and Retry Strategy
 
-The agent performs multiple external API calls (HERE routing, HERE Browse, Bedrock LLM). End-to-end latency can reach 5–15 seconds. The APK should:
+The agent performs multiple external API calls (HERE routing, HERE Browse, Bedrock LLM). End-to-end latency can reach 5–15 seconds. The APK:
 
-- Set a fetch timeout of 30 seconds
-- Show a loading state immediately on request
-- Not retry automatically (the user can re-submit)
-- On network failure, show a calm error message without technical details
+- Uses 30 s OkHttp timeouts, plus a `withTimeoutOrNull(30_000)` guard in `RouteViewModel`
+- Shows a loading state immediately on request (`RouteUiState.Loading`)
+- Does not retry automatically — `ErrorCard` offers a manual Retry
+- Shows a calm, non-technical error message on failure
 
 ## Offline Behavior
 
 The APK depends on network connectivity for all functionality (routing, autocomplete, map tiles). Offline mode:
 
-- Map tiles: Consider pre-caching a regional tile set for the map background
-- Routing: Not possible offline — show a clear "No connection" state
+- Map tiles/style: consider pre-caching a regional set for the map background
+- Routing: not possible offline — show a clear error state
 - No offline route calculation is planned for v1
-
-## CORS Considerations
-
-When calling AgentCore directly from a WebView, CORS headers may not be required (WebView local assets don't have a strict origin). However, if the APK loads from a `file://` or custom scheme origin, ensure the API Gateway returns:
-```
-Access-Control-Allow-Origin: *
-Access-Control-Allow-Headers: Content-Type, Authorization
-```
 
 ## Cross-References
 

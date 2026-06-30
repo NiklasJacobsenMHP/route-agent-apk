@@ -119,18 +119,22 @@ The APK only consumes the output contract — it never sees:
 - LLM prompts or intermediate reasoning
 - Candidate alternatives that weren't selected
 
-The contract includes `shaping.scores` and `shaping.weights` but the frontend strips these in `sanitizeContract()`:
+The contract includes `shaping.scores` and `shaping.weights`, but the Android client never models them. The Kotlin `ShapingData` deserializes only `intent`, `assumed_default`, and `rationale`, and the JSON parser is configured with `ignoreUnknownKeys = true`:
 
-```javascript
-// frontend/src/customer/RouteController.js
-export function sanitizeContract(response) {
-  if (!response || !response.route) return null;
-  const { polyline, waypoints, summary } = response.route;
-  return { polyline, waypoints: waypoints || [], summary };
-}
+```kotlin
+// android/app/src/main/kotlin/.../data/api/ApiModels.kt
+@Serializable
+data class ShapingData(
+    val intent: String,
+    @SerialName("assumed_default") val assumedDefault: Boolean = false,
+    val rationale: String = ""
+)
+
+// android/app/src/main/kotlin/.../di/AppModule.kt
+fun provideJson(): Json = Json { ignoreUnknownKeys = true; isLenient = true }
 ```
 
-Only `polyline`, `waypoints`, `summary`, and `shaping.rationale` are used by the UI.
+So internal scores/weights are dropped on the client by construction — `RouteRepository` maps only `polyline`, `waypoints`, `summary`, `rationale`, and `instructions` into the `RouteResult` domain model the UI consumes.
 
 ## Agent Operations
 

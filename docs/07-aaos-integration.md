@@ -2,178 +2,97 @@
 
 ## Overview
 
-This document covers the Android Automotive OS-specific integration points: how the WebView-based frontend adapts to automotive constraints, display considerations, input methods, and platform APIs.
+This document covers the Android Automotive OS-specific integration points for the **native Compose** app: how the UI adapts to automotive constraints, display considerations, input methods, instrument-cluster integration, and platform APIs.
+
+> Note: this app no longer uses a WebView. References to WebView settings, JavaScript bridges, and CSS overrides from earlier revisions no longer apply.
 
 ## AAOS Platform Requirements
 
 ### Target Configuration
 
-- **Minimum SDK**: 28 (Android 9, initial AAOS support)
-- **Target SDK**: 34
-- **Hardware feature**: `android.hardware.type.automotive`
+- **Minimum SDK**: 29
+- **Target/Compile SDK**: 34
+- **Hardware feature**: `android.hardware.type.automotive` (required)
 - **Category**: `CAR_LAUNCHER` (appears in the AAOS app launcher)
 
 ### Distraction Optimization
 
-AAOS enforces UX restrictions while driving. The APK must declare distraction optimization compliance:
+The activity declares distraction-optimization compliance:
 
 ```xml
-<activity
-    android:name=".WebViewActivity"
-    android:distractionOptimized="true">
+<activity android:name=".MainActivity" android:exported="true" ...>
+    <meta-data android:name="distractionOptimized" android:value="true" />
+</activity>
 ```
 
-This means:
-- No full-screen video or animations that require sustained attention
-- Touch targets minimum 76×76 dp
-- Text minimum 24sp for primary, 20sp for secondary
-- Limited scrollable content
-- No manual text input while driving (voice input only when car is in motion)
+The UI is built to AAOS UX restrictions:
+- Touch targets at a minimum of 76×76 dp (`AaosTouchTargetSize = 76.dp`)
+- Primary text ≥ 24sp, secondary text ≥ 20sp (see `Type.kt`)
+- Limited scrollable content; calm, single-screen layout
+- No gratuitous animation; reduced-motion is honored for camera transitions
 
 ### Display Characteristics
 
-AAOS displays are typically:
-- Wide landscape (1920×1080 or 2560×1080 ultrawide)
-- Fixed orientation (no rotation)
-- Day/night mode switching via `UiModeManager`
-- Variable DPI depending on display size and distance
-
-The existing CSS layout handles this well — the AppShell uses a side-by-side layout at widths above `960px`:
-
-```css
-/* frontend/src/customer/theme.css */
-:root {
-  --breakpoint-side-by-side: 960px;
-}
-```
+AAOS displays are typically wide landscape, fixed orientation, with day/night switching. `MapScreen` uses a full-screen map with a fixed 400 dp side panel anchored to the start edge — well suited to wide automotive displays.
 
 ## Input Handling
 
 ### Touch
 
-Primary input method. The existing form components have adequate touch targets for web, but AAOS requires larger targets. Adjust:
+Primary input. Compose components use Material3 with AAOS-sized touch targets (76 dp where interactive, e.g. the Retry button and intent chips).
 
-```css
-/* AAOS overrides */
-.main-controls__input {
-  min-height: 56px;  /* Increased from default */
-  font-size: 18px;
-}
-.intent-suggestions__chip {
-  min-height: 56px;
-  min-width: 80px;
-  font-size: 16px;
-}
-```
+### Text Entry
 
-### Voice
+The destination `OutlinedTextField` uses an IME "Go" action to submit. On AAOS, text entry is restricted while driving; pair with voice input for in-motion use.
 
-The `AgentControls` component already supports voice via Web Speech API:
+### Voice (future)
 
-```javascript
-// frontend/src/customer/AgentControls.js
-const speechAvailable = typeof window !== 'undefined' &&
-  ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window);
-```
-
-On AAOS, voice input may integrate with the platform's built-in speech recognizer. Two approaches:
-1. **WebView Speech API** — Use the existing implementation; works if the WebView's Chromium supports it.
-2. **Android Bridge** — Expose a JavaScript interface that invokes Android's `SpeechRecognizer` and passes results back to the WebView.
+Voice is not yet implemented natively. To add it, integrate Android's `SpeechRecognizer` (or the platform assistant) and feed the recognized text into `viewModel.onRouteRequested(...)`.
 
 ### Rotary Controller / Knob
 
-Some AAOS vehicles use a rotary encoder for navigation. The existing keyboard navigation (ArrowUp/ArrowDown in AutocompleteDropdown) maps naturally to rotary input. Ensure all interactive elements are focusable and have visible focus indicators.
+Some AAOS vehicles use a rotary encoder. Ensure all interactive composables are focusable with visible focus indicators so list/chip navigation works with rotary input.
 
 ## Day/Night Mode
 
-AAOS switches between day and night themes based on ambient light. The current frontend uses a light theme:
+The current theme is a single Material3 **light** color scheme (`LightColorScheme` in `Color.kt`), applied by `RouteNavigatorTheme`. Day/night switching was intentionally simplified out for the hackathon build. To add night mode, define a `darkColorScheme` and select it via `isSystemInDarkTheme()` in `RouteNavigatorTheme`; the map style URL should also switch to a dark basemap.
 
-```css
-:root {
-  --color-base: #eceef6;
-  --color-surface: #ffffff;
-  --color-text-primary: #1b1830;
-}
-```
+## Map Rendering
 
-For AAOS, add a dark variant:
-
-```css
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-base: #0f0f14;
-    --color-surface: #1a1a24;
-    --color-text-primary: #e8e8f0;
-    --color-accent: #818cf8;
-  }
-}
-```
-
-The WebView inherits system dark mode preferences. Alternatively, listen for AAOS `UiModeManager` changes via a JavaScript bridge.
-
-## WebView Configuration
-
-### Required Settings
-
-```kotlin
-webView.settings.apply {
-    javaScriptEnabled = true
-    domStorageEnabled = true           // MapLibre uses DOM storage for tiles
-    allowFileAccess = true             // Load from assets
-    mediaPlaybackRequiresUserGesture = false  // Voice input
-    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-    cacheMode = WebSettings.LOAD_DEFAULT
-}
-```
-
-### Hardware Acceleration
-
-MapLibre GL JS requires WebGL. Ensure hardware acceleration is enabled:
+Maps render with the **MapLibre Native** Android SDK (`org.maplibre.gl:android-sdk`), not WebGL-in-WebView. `RouteMapView` hosts MapLibre's `MapView` inside an `AndroidView`, manages its lifecycle via a `LifecycleEventObserver`, and delegates route/marker/camera operations to `MapController`. Hardware acceleration is enabled at the application level:
 
 ```xml
-<application android:hardwareAccelerated="true">
+<application android:hardwareAccelerated="true" ...>
 ```
 
-And on the WebView:
-```kotlin
-webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+## Instrument Cluster Integration (Car App Library)
+
+The app integrates with the AAOS instrument cluster via the Car App Library:
+
+- `CarNavigationService` — a `CarAppService` with the `NAVIGATION` category; creates a `NavigationSession` → `NavigationScreen`.
+- `NavigationStateManager` — obtains `NavigationManager` from the `CarContext`, converts `RouteResult.instructions` into `Step`/`Maneuver`/`Trip` models, and pushes trip updates as the vehicle moves.
+
+```xml
+<service android:name=".navigation.CarNavigationService" android:exported="true">
+    <intent-filter>
+        <action android:name="androidx.car.app.CarAppService" />
+        <category android:name="androidx.car.app.category.NAVIGATION" />
+    </intent-filter>
+</service>
+<meta-data android:name="androidx.car.app.minCarApiLevel" android:value="1" />
+<meta-data android:name="com.android.automotive" android:resource="@xml/automotive_app_desc" />
 ```
 
-### JavaScript Bridge (Optional)
-
-For tighter AAOS integration, expose a bridge:
-
-```kotlin
-class AAOSBridge(private val activity: Activity) {
-    @JavascriptInterface
-    fun getVehicleType(): String {
-        // Query Car API for vehicle properties
-        return "sporty"
-    }
-
-    @JavascriptInterface
-    fun getCurrentLocation(): String {
-        // Return cached GPS position as "lat,lng"
-        return "$lat,$lng"
-    }
-}
-
-webView.addJavascriptInterface(AAOSBridge(this), "AAOS")
-```
-
-Frontend usage:
-```javascript
-const vehicleType = window.AAOS?.getVehicleType() || 'non-sporty';
-const location = window.AAOS?.getCurrentLocation();
-```
+**Graceful degradation**: if `NavigationManager` is unavailable (not all hosts support it), in-app navigation continues normally — cluster updates are suppressed silently and resumed when available.
 
 ## GPS Integration
 
-AAOS provides location via `LocationManager` or the Car property API. The APK can:
-1. Pre-fill the origin field with current position
-2. Bias autocomplete results toward current location
+Location comes from `FusedLocationProviderClient`, wrapped by `LocationRepository` as a `Flow<LatLng?>` (5 s interval, high accuracy). This position:
+1. Is the origin for every route request (there is no origin input field).
+2. Drives the pulsing user-location indicator on the map.
+3. Feeds `NavigationStateManager.updatePosition(...)` for distance-to-next-turn.
 
-Inject current position via the JavaScript bridge or by modifying the loaded URL with query parameters.
+If location permission is missing, the flow emits null and the ViewModel surfaces a clear error rather than crashing.
 
 ## Permissions
 
@@ -183,13 +102,13 @@ Inject current position via the JavaScript bridge or by modifying the loaded URL
 <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 ```
 
-Location permissions enable GPS-based origin pre-fill. Network permission is mandatory for API calls and map tiles.
+Internet is mandatory (API calls + map tiles). Location enables GPS origin and autocomplete bias.
 
 ## Performance Considerations
 
-- **MapLibre GL** performance on automotive GPUs varies. Test on target hardware; consider reducing tile detail or disabling route animation on lower-end SOCs.
-- **Memory**: WebView apps on AAOS share memory with the system. Keep the JS bundle lean (current Vite build is already minimal with no framework).
-- **Startup time**: Load the WebView early; pre-warm it in `onCreate` to reduce perceived latency.
+- **MapLibre Native** performance varies across automotive GPUs; test on target hardware and tune line/marker complexity if needed.
+- **Memory**: keep route geometry and marker bitmaps lean; `MapController` reuses sources/layers and tears them down on clear/destroy.
+- **Startup**: Compose + Hilt initialization is fast; the MapLibre style load is the main first-frame cost.
 
 ## Cross-References
 

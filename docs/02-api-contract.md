@@ -11,14 +11,22 @@ POST {AGENT_ENDPOINT}
 Content-Type: application/json
 ```
 
-The endpoint URL is configured at build time. In the current web frontend:
+The endpoint URL is configured at build time as a `BuildConfig` field and injected via Hilt:
 
-```javascript
-// frontend/src/agent.js
-const AGENT_ENDPOINT = import.meta.env.VITE_AGENT_ENDPOINT || '/api/invoke';
+```kotlin
+// android/app/build.gradle.kts
+buildConfigField(
+    "String",
+    "AGENT_ENDPOINT_URL",
+    "\"https://api.routenavigator.example.com/agent\""
+)
+
+// android/app/src/main/kotlin/.../di/AppModule.kt
+@Provides @Singleton @Named("agentEndpoint")
+fun provideAgentEndpointUrl(): String = BuildConfig.AGENT_ENDPOINT_URL
 ```
 
-For the AAOS APK, this resolves to the deployed AgentCore Runtime URL:
+For production this resolves to the deployed AgentCore Runtime URL (fronted by an API Gateway), e.g.:
 ```
 https://bedrock-agentcore.eu-west-1.amazonaws.com/runtimes/{runtime-arn}/invocations
 ```
@@ -79,11 +87,14 @@ https://bedrock-agentcore.eu-west-1.amazonaws.com/runtimes/{runtime-arn}/invocat
 
 | Field | Usage in APK |
 |-------|-------------|
-| `route.polyline` | Decoded via `@here/flexpolyline` and rendered on MapLibre |
+| `route.polyline` | Decoded by the in-app `FlexPolylineDecoder` and rendered on MapLibre Native |
 | `route.waypoints` | Rendered as distinct markers (origin, destination, via) |
 | `route.summary` | Displayed as formatted distance and duration |
-| `shaping.rationale` | Shown in the reasoning box below the input |
-| `shaping.intent` | May be used to style route color or UI hints |
+| `shaping.rationale` | Shown in the `RationaleCard` below the input |
+| `shaping.intent` | Available on `ShapingData`; may drive UI hints |
+| `instructions` | Converted to Car App Library `Step`/`Maneuver` for the instrument cluster |
+
+The Kotlin `ShapingData` model deserializes only `intent`, `assumed_default`, and `rationale`. The agent still emits `shaping.scores` and `shaping.weights`, but the client never models them — `provideJson()` sets `ignoreUnknownKeys = true`, so those internal fields are silently dropped on the client and never reach the UI.
 
 ### Error Responses
 
@@ -130,34 +141,27 @@ https://bedrock-agentcore.eu-west-1.amazonaws.com/runtimes/{runtime-arn}/invocat
 
 ## Response Format Handling
 
-The agent returns responses as SSE (`text/event-stream`). The APK must handle both formats:
+The agent may return responses as plain JSON (`application/json`) or as Server-Sent Events (`text/event-stream`). The APK detects the format from the `Content-Type` header and parses accordingly in `SSEParser`:
 
-```javascript
-// frontend/src/agent.js — SSE parsing logic
-async function parseSSEResponse(response) {
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  let lastData = '';
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split('\n');
-    buffer = lines.pop();
-    for (const line of lines) {
-      if (line.startsWith('data: ')) {
-        lastData = line.slice(6);
-      }
+```kotlin
+// android/app/src/main/kotlin/.../data/api/SSEParser.kt
+fun parse(rawText: String, contentType: String, json: Json): RouteResponse {
+    val rawJson = when {
+        contentType.contains("text/event-stream") -> extractLastSSEData(rawText)
+        contentType.contains("application/json") -> rawText
+        else -> tryExtractJson(rawText)
     }
-  }
-  // Handle double-encoded JSON
-  let parsed = JSON.parse(lastData);
-  if (typeof parsed === 'string') parsed = JSON.parse(parsed);
-  return parsed;
+
+    // Handle double-encoded JSON: the first decode may yield a JSON string
+    var parsed: JsonElement = json.decodeFromString(JsonElement.serializer(), rawJson)
+    if (parsed is JsonPrimitive && parsed.isString) {
+        parsed = json.decodeFromString(JsonElement.serializer(), parsed.jsonPrimitive.content)
+    }
+    return json.decodeFromJsonElement(RouteResponse.serializer(), parsed)
 }
 ```
+
+For SSE streams the parser keeps the last `data:` line (the final complete response). The same double-decode handling applies to the autosuggest response via `parseAutosuggest`.
 
 ## Cross-References
 

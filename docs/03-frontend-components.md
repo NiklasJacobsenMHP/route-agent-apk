@@ -2,184 +2,192 @@
 
 ## Overview
 
-The frontend uses a factory-function component pattern with no framework dependency. Each component is a function that creates DOM elements, mounts them, and returns an instance object with methods. State is managed in closures — no external state library, no browser storage.
+The frontend is a **native Android app written in Kotlin with Jetpack Compose**. UI is built from `@Composable` functions; state flows from a single `RouteViewModel` (Hilt-injected) down to the composables via Kotlin `StateFlow`. There is no web framework, no WebView, and no browser storage — state lives in the ViewModel and is lost on process death.
+
+> Note: earlier revisions of this project used a Vanilla-JS SPA inside a WebView (factory-function components, `RouteController.js`, `IntentSuggestionsBar.js`, etc.). That frontend has been **replaced** by the native Compose app described here.
 
 ## Component Hierarchy
 
 ```
-main.js (entry point, wiring)
-├── AppShell (layout: map + controls)
-│   ├── MapView (MapLibre GL, route rendering)
-│   └── ControlPanel
-│       ├── MainControls (origin/destination form)
-│       ├── RouteSummary (distance + duration display)
-│       ├── StatusContainer (loading/error states)
-│       └── AgentControls (conversational input)
-│           └── IntentSuggestionsBar (scenic/fun/blend/comfort chips)
-└── RouteController (request orchestration, state owner)
+MainActivity (@AndroidEntryPoint, setContent)
+└── RouteNavigatorTheme (Material3)
+    └── MapScreen (Composable, hiltViewModel())
+        ├── RouteMapView (MapLibre Native via AndroidView)
+        └── side panel (Surface, 400dp, CenterStart)
+            ├── OutlinedTextField (destination input)
+            ├── AutocompleteDropdown
+            ├── LoadingOverlay        (Loading state)
+            ├── RouteSummaryCard      (Success state)
+            ├── RationaleCard         (Success state)
+            ├── IntentChipsBar        (Success state)
+            └── ErrorCard             (Error state)
+
+RouteViewModel (@HiltViewModel — state owner)
+NavigationStateManager (instrument-cluster bridge)
 ```
 
-## AppShell
+## MainActivity
 
-Creates the top-level layout with three responsive regions.
+`ComponentActivity` annotated `@AndroidEntryPoint`. Enables edge-to-edge and sets the Compose content to `MapScreen()` wrapped in `RouteNavigatorTheme`. No XML layouts.
 
-```javascript
-// frontend/src/customer/AppShell.js
-export function createAppShell(container) {
-  // Returns: { mapRegion, optionsRegion, controlsRegion }
+```kotlin
+// android/app/src/main/kotlin/.../MainActivity.kt
+@AndroidEntryPoint
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent { RouteNavigatorTheme { MapScreen() } }
+    }
 }
 ```
 
-For the AAOS APK, the layout must adapt to automotive display dimensions (typically wide landscape). The shell provides:
-- `mapRegion` — primary map canvas (takes majority of screen)
-- `controlsRegion` — side panel with route form and assistant
+## MapScreen
 
-## MapView
+The single screen. A full-screen map layer with a 400 dp side panel overlaid on the left. Collects `uiState`, `suggestions`, and `currentLocation` from the ViewModel with `collectAsStateWithLifecycle()`. The destination text field is local Compose state; origin is always the GPS position (there is no origin field).
 
-Renders routes decoded from the agent's HERE Flexible Polyline format onto MapLibre GL JS.
-
-```javascript
-// frontend/src/customer/MapView.js
-export function createMapView(container) {
-  return {
-    setRoute(contract),   // Decode polyline, draw route, fit bounds
-    clear(),              // Remove route and markers
-    getCenter(),          // Current viewport center for autocomplete bias
-    destroy()
-  };
-}
+```kotlin
+// android/app/src/main/kotlin/.../ui/screens/MapScreen.kt
+@Composable
+fun MapScreen(viewModel: RouteViewModel = hiltViewModel()) { ... }
 ```
+
+State-dependent content in the side panel switches on the sealed `RouteUiState`:
+- `Idle` — nothing below the input
+- `Loading` — `LoadingOverlay`
+- `Success` — `RouteSummaryCard`, `RationaleCard`, and (if `showIntentChips`) `IntentChipsBar`
+- `Error` — `ErrorCard` with a Retry affordance (input stays editable)
+
+## RouteMapView + MapController
+
+`RouteMapView` wraps MapLibre Native's `MapView` in an `AndroidView` and manages its lifecycle by forwarding `Lifecycle` events. It reacts to `routeResult` and `userLocation` changes via `LaunchedEffect`, delegating drawing to `MapController`.
+
+```kotlin
+// android/app/src/main/kotlin/.../ui/map/MapView.kt
+@Composable
+fun RouteMapView(
+    modifier: Modifier = Modifier,
+    routeResult: RouteResult? = null,
+    userLocation: LatLng? = null,
+    onMapReady: ((MapController) -> Unit)? = null
+)
+```
+
+`MapController` owns the GeoJSON sources/layers:
+- `drawRoute(points)` / `clearRoute()` — route `LineLayer`
+- `addMarkers(waypoints)` / `clearMarkers()` — origin/destination/via `SymbolLayer` (colored circle bitmaps)
+- `showUserLocation(position)` — pulsing GPS indicator (`ValueAnimator`)
+- `fitBounds(points, animate)` — eased camera framing; `animate=false` honors reduced-motion
+- `clearAll()` / `onDestroy()` — teardown
+
+The map style is loaded from MapLibre demo tiles (`https://demotiles.maplibre.org/style.json`); the route line is Material Blue (`#2196F3`).
 
 ### Polyline Decoding
 
-```javascript
-import { decode } from '@here/flexpolyline';
+HERE Flexible Polyline decoding is implemented in-app (no JS `@here/flexpolyline` dependency):
 
-function decodePolyline(encoded) {
-  const result = decode(encoded);
-  // HERE returns [lat, lng] — convert to [lng, lat] for GeoJSON/MapLibre
-  return result.polyline.map(([lat, lng]) => [lng, lat]);
+```kotlin
+// android/app/src/main/kotlin/.../data/polyline/FlexPolylineDecoder.kt
+object FlexPolylineDecoder {
+    fun decode(encoded: String): List<LatLng> { ... }
 }
 ```
 
-### Map Adapter
+## Destination Input + AutocompleteDropdown
 
-The `mapAdapter.js` module isolates all MapLibre-specific calls:
+The destination `OutlinedTextField` lives directly in `MapScreen`. On each change it calls `viewModel.clearSelectedDestination()` and `viewModel.onDestinationQueryChanged(text)` (debounced in the ViewModel). Pressing the IME "Go" action triggers a route request.
 
-```javascript
-// frontend/src/customer/mapAdapter.js
-export function createMap(container)           // Initialize MapLibre instance
-export function drawRoute(map, coordinates)    // GeoJSON line layer with animation
-export function clearRoute(map)                // Remove route layers
-export function addMarker(map, { lngLat, type, label, pulse })
-export function fitBounds(map, coordinates)    // Eased viewport transition
+`AutocompleteDropdown` renders up to 5 `PlaceSuggestion`s in a `Card`/`LazyColumn`. Tapping one calls `onPlaceSelected`, which stores the coordinate and fills the field with the place title.
+
+```kotlin
+// android/app/src/main/kotlin/.../ui/components/AutocompleteDropdown.kt
+@Composable
+fun AutocompleteDropdown(
+    suggestions: List<PlaceSuggestion>,
+    onPlaceSelected: (PlaceSuggestion) -> Unit,
+    modifier: Modifier = Modifier
+)
 ```
 
-## MainControls
+Suggestions are fetched through the agent endpoint (`{op: 'autosuggest'}`) — the HERE API key never reaches the client.
 
-Route planning form with origin/destination inputs. For the AAOS APK, stopovers are removed.
+## IntentChipsBar
 
-```javascript
-// frontend/src/customer/MainControls.js
-export function createMainControls(container, options) {
-  // options: { defaultOrigin, getVehicleType, onSubmit, attachAutocomplete }
-  return { destroy() };
+A `FlowRow` of `FilterChip`s shown after a route exists. It renders `IntentType.entries`, so the chips are driven by the `IntentType` enum (Scenic, Fun, Balanced, Comfort). Selecting a chip calls `viewModel.onIntentChipSelected(intent)`, which re-routes using the chip's conversational `prompt` and the retained origin/destination.
+
+```kotlin
+// android/app/src/main/kotlin/.../ui/components/IntentChipsBar.kt
+@Composable
+fun IntentChipsBar(
+    isLoading: Boolean,
+    onChipSelected: (IntentType) -> Unit,
+    modifier: Modifier = Modifier
+)
+
+// android/app/src/main/kotlin/.../data/api/ApiModels.kt
+enum class IntentType(val label: String, val prompt: String) {
+    SCENIC("Scenic", "make it scenic"),
+    FUN("Fun", "make it fun"),
+    BALANCED("Balanced", "make it balanced"),
+    COMFORT("Comfort", "make it comfortable")
 }
 ```
 
-Key behaviors:
-- Assembles a `RouteRequest` on submit: `{ origin, destination, vehicle }`
-- Integrates with `AutocompleteDropdown` for place search
-- Resolves input values as `"lat,lng"` when a place is selected from autocomplete
+## RouteSummaryCard + RationaleCard
 
-## AgentControls
+`RouteSummaryCard` shows formatted distance and duration (from `RouteSummary.formattedDistance` / `formattedDuration`). `RationaleCard` shows the agent's driver-facing rationale text and renders nothing when the rationale is blank.
 
-Conversational refinement input — voice and text modes.
+## LoadingOverlay + ErrorCard
 
-```javascript
-// frontend/src/customer/AgentControls.js
-export function createAgentControls(container, options) {
-  // options: { onSubmit, intentSuggestionsContainer }
-  return {
-    showQuestions(questions),
-    showReasoning(text),
-    clearReasoning(),
-    showIntentSuggestions(),
-    hideIntentSuggestions(),
-    resetSession(),
-    destroy()
-  };
+`LoadingOverlay` is a centered `CircularProgressIndicator` with "Finding your route…". `ErrorCard` maps a `RouteErrorType` to a calm message and shows a 76 dp-tall Retry button; the destination input remains usable.
+
+## RouteViewModel
+
+The single owner of request state and orchestration, `@HiltViewModel`. Exposes `StateFlow`s for `uiState` (`RouteUiState`), `suggestions`, and `currentLocation`.
+
+```kotlin
+// android/app/src/main/kotlin/.../viewmodel/RouteViewModel.kt
+@HiltViewModel
+class RouteViewModel @Inject constructor(
+    private val routeRepository: RouteRepository,
+    private val placeRepository: PlaceRepository,
+    private val locationRepository: LocationRepository,
+    private val navigationStateManager: NavigationStateManager
+) : ViewModel()
+```
+
+Responsibilities:
+- `onRouteRequested(destination, prompt)` — uses current GPS as origin, guards concurrent requests, applies a 30 s timeout, retains origin/destination on success
+- `onIntentChipSelected(intent)` — re-routes with the chip prompt reusing the retained origin/destination (no-op if no prior route)
+- `onDestinationQueryChanged` / `onPlaceSelected` — 300 ms debounced autocomplete and coordinate selection
+- Collects `locationRepository.currentLocation` and forwards positions to `NavigationStateManager`
+- Drives cluster navigation on `Success`/`Idle` transitions
+
+### State Machine (`RouteUiState`)
+
+```kotlin
+sealed interface RouteUiState {
+    data object Idle : RouteUiState
+    data object Loading : RouteUiState
+    data class Success(val route: RouteResult, val showIntentChips: Boolean = true) : RouteUiState
+    data class Error(val type: RouteErrorType, val message: String) : RouteUiState
 }
 ```
 
-Modes: `idle` → `text` (typing) or `voice` (SpeechRecognition). Voice and text are mutually exclusive — activating one cancels the other.
+## Data Layer (repositories)
 
-## IntentSuggestionsBar
+- `RouteRepository` — builds the `RouteRequest` (vehicle hardcoded to `non-sporty`), calls `AgentApiService`, decodes the polyline, and maps the contract to `RouteResult`. Internal scoring fields are not modeled — only driver-facing data propagates.
+- `PlaceRepository` — autosuggest queries.
+- `LocationRepository` — wraps `FusedLocationProviderClient` as a `Flow<LatLng?>`; emits null when permission is missing. Formats coordinates as `"lat,lng"` for the API.
+- `AgentApiService` — OkHttp `POST` to the agent endpoint; routes responses through `SSEParser`.
 
-Four chips (Scenic, Fun, Balanced, Comfort) shown after a route exists. Selecting a chip triggers a conversational re-route.
+## AAOS Cluster Integration
 
-```javascript
-// frontend/src/customer/IntentSuggestionsBar.js
-export function createIntentSuggestionsBar({ container, onIntentSelect }) {
-  return { show(), hide(), isVisible(), setLoading(intent), clearLoading(), destroy() };
-}
-```
-
-Chip selection triggers: `routeController.handleConversationalSubmit('make it scenic')`
-
-## RouteController
-
-Single owner of request state and API communication. Bridges MainControls (structured) and AgentControls (conversational) inputs.
-
-```javascript
-// frontend/src/customer/RouteController.js
-export function createRouteController(deps) {
-  // deps: { mapView, agentControls, summaryContainer, statusContainer, onRouteAvailable, onRouteCleared }
-  return {
-    handleStructuredSubmit(request),
-    handleConversationalSubmit(text),
-    getContract(),
-    destroy()
-  };
-}
-```
-
-### State Machine
-
-- `idle` — no active request
-- `loading` — request in-flight (shows loading indicator)
-- `success` — route rendered on map
-- `error` — calm error message, controls remain usable
-- `empty` — no route available for the given input
-
-## AutocompleteDropdown
-
-Place search with debounced queries, keyboard navigation, and ARIA support.
-
-```javascript
-// frontend/src/customer/AutocompleteDropdown.js
-export function createAutocompleteDropdown(options) {
-  // options: { input, getLocationBias, onSelect, fetchSuggestions, debounceMs, minChars }
-  return { close(), destroy() };
-}
-```
-
-Queries proxy through the agent endpoint (`{op: 'autosuggest'}`) — the HERE API key never reaches the client.
-
-## CarSelector
-
-Vehicle type toggle (Comfort / Sport). In the AAOS APK, this could be simplified to a single default or derived from vehicle properties.
-
-```javascript
-// frontend/src/customer/CarSelector.js
-export function createCarSelector(container, options) {
-  return { getVehicleType(), subscribe(listener), destroy() };
-}
-```
+`NavigationStateManager` converts `RouteResult.instructions` into Car App Library `Step`/`Maneuver`/`Trip` models and pushes them to the instrument cluster via `NavigationManager`. `CarNavigationService` (a `CarAppService`) provides the navigation session. If `NavigationManager` is unavailable, in-app navigation continues without error.
 
 ## Cross-References
 
-- Entry point wiring: [05-state-management.md](05-state-management.md)
+- Entry point wiring & state: [05-state-management.md](05-state-management.md)
 - API integration: [02-api-contract.md](02-api-contract.md)
-- Map layer details: [04-networking-layer.md](04-networking-layer.md)
+- Map / networking layer: [04-networking-layer.md](04-networking-layer.md)
 - AAOS-specific adaptations: [07-aaos-integration.md](07-aaos-integration.md)

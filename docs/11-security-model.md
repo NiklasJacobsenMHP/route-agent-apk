@@ -2,7 +2,7 @@
 
 ## Overview
 
-The APK's security posture is straightforward: it's a thin presentation layer that holds no secrets locally and delegates all sensitive operations to the cloud agent. This document covers API key management, transport security, WebView hardening, and data handling.
+The APK's security posture is straightforward: it's a thin presentation layer that holds no secrets locally and delegates all sensitive operations to the cloud agent. This document covers API key management, transport security, app hardening, and data handling.
 
 ## API Key Architecture
 
@@ -22,14 +22,7 @@ async def _get_here_api_key() -> str | None:
     )
 ```
 
-The frontend confirms this pattern:
-
-```javascript
-// frontend/src/customer/autosuggest.js — header comment
-// The browser never holds a HERE API key. Autosuggest requests are posted to the
-// same agent invocation endpoint as routing; the backend performs the upstream
-// HERE call with the server-side key.
-```
+The APK never holds a HERE API key. Autosuggest requests are POSTed to the same agent invocation endpoint as routing (`{op: "autosuggest"}`); the backend performs the upstream HERE call with the server-side key. The native `AgentApiService`/`PlaceRepository` only ever send the partial query text and an optional location bias.
 
 ### Agent Endpoint Authentication
 
@@ -68,46 +61,22 @@ Network security config enforces certificate pinning for the API endpoint:
 
 ### Map Tile Traffic
 
-OSM tiles load over HTTPS. If switching to a commercial tile provider, ensure their endpoints support HTTPS and consider certificate pinning for that domain as well.
+MapLibre style/tiles load over HTTPS. If switching to a commercial tile/style provider, ensure their endpoints support HTTPS and consider certificate pinning for that domain as well.
 
-## WebView Hardening
+## App Hardening
 
-### Content Loading
+This is a native Compose app — there is no WebView, so the WebView-specific attack surface (JavaScript bridges, `file://` XSS, mixed content, `evaluateJavascript`) does not apply.
 
-The WebView loads only local assets — no remote HTML:
+### Content & Code
 
-```kotlin
-webView.loadUrl("file:///android_asset/web/index.html")
-```
+- UI is native Kotlin/Compose; no remote HTML or dynamic code loading.
+- Responses are parsed with kotlinx-serialization configured to `ignoreUnknownKeys`, so unexpected server fields are dropped rather than acted upon.
+- The agent endpoint is a compile-time `BuildConfig` constant; there is no user-controllable endpoint.
 
-### JavaScript Interface Exposure
+### Recommended Network Hardening
 
-If a JavaScript bridge is used, minimize the attack surface:
-
-```kotlin
-// Only expose read-only methods
-class AAOSBridge {
-    @JavascriptInterface
-    fun getVehicleType(): String { ... }  // No setters, no write operations
-}
-```
-
-### Restrictions
-
-```kotlin
-webView.settings.apply {
-    allowFileAccess = true            // Required: load from assets/
-    allowContentAccess = false        // Deny content:// access
-    allowFileAccessFromFileURLs = false  // Prevent file:// XSS
-    allowUniversalAccessFromFileURLs = false
-}
-```
-
-### Mixed Content
-
-```kotlin
-webView.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-```
+- Add an OkHttp `CertificatePinner` for the API domain.
+- Add a `network_security_config.xml` (`cleartextTrafficPermitted="false"`) and reference it from the manifest.
 
 ## Data Handling
 
@@ -115,11 +84,11 @@ webView.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
 
 The app stores nothing:
 - No SharedPreferences for user data
-- No local database
+- No local database (Room) or DataStore
 - No file-system writes
-- No cookies (WebView `CookieManager` not configured)
+- No cookies
 
-State lives in JS closures and is lost on activity recreation.
+State lives in the `RouteViewModel` (in-memory `StateFlow`) and is lost on process death / activity recreation.
 
 ### No PII Collection
 
@@ -135,13 +104,15 @@ The agent is also stateless — it logs requests for operational monitoring but 
 
 ### Client-Side
 
-```javascript
-// MainControls validates before submission
-if (!destination) {
-  toGroup.input.focus();
-  return;  // Prevent empty submission
+```kotlin
+// MapScreen: only submit when the destination field is non-blank
+if (destinationText.isNotBlank()) {
+    val dest = viewModel.getDestinationForApi(destinationText)
+    viewModel.onRouteRequested(dest, "route to destination")
 }
 ```
+
+`LocationRepository.formatForApi` formats coordinates as `"lat,lng"` with bounded precision before they leave the device.
 
 ### Agent-Side
 
@@ -163,10 +134,10 @@ def _parse_stopovers(raw) -> list[str]:
 
 | Threat | Mitigation |
 |--------|-----------|
-| Man-in-the-middle on API calls | HTTPS + certificate pinning |
-| API key exposure | Key never leaves server; Cognito auth for APK |
-| WebView code injection | Load only local assets; no `evaluateJavascript` with user input |
-| Malicious tile server | HTTPS tiles; optional pinning |
+| Man-in-the-middle on API calls | HTTPS + (recommended) OkHttp certificate pinning |
+| API key exposure | Key never leaves server; auth (Cognito/API Gateway) for APK |
+| Untrusted server response | kotlinx-serialization with `ignoreUnknownKeys`; only driver-facing fields mapped |
+| Malicious tile server | HTTPS tiles/style; optional pinning |
 | Replay attacks | Cognito tokens have short expiry; SigV4 includes timestamp |
 | Device compromise | No secrets stored locally; tokens in Android Keystore |
 | Agent DoS | API Gateway rate limiting; per-device throttling |
@@ -176,13 +147,13 @@ def _parse_stopovers(raw) -> list[str]:
 | Permission | Purpose | Risk Level |
 |-----------|---------|-----------|
 | `INTERNET` | API calls + map tiles | Required |
-| `ACCESS_FINE_LOCATION` | Pre-fill origin, bias autocomplete | Optional (graceful fallback) |
+| `ACCESS_FINE_LOCATION` | GPS origin, bias autocomplete | Optional (graceful fallback) |
 | `ACCESS_COARSE_LOCATION` | Fallback location for autocomplete bias | Optional |
 
-No dangerous permissions beyond location. No camera, microphone (voice input uses WebView's built-in speech, which handles its own permissions), contacts, or storage access.
+No dangerous permissions beyond location. No camera, microphone, contacts, or storage access.
 
 ## Cross-References
 
 - Network layer: [04-networking-layer.md](04-networking-layer.md)
-- AAOS integration (WebView config): [07-aaos-integration.md](07-aaos-integration.md)
+- AAOS integration: [07-aaos-integration.md](07-aaos-integration.md)
 - Agent architecture: [10-cloud-agent-interface.md](10-cloud-agent-interface.md)
