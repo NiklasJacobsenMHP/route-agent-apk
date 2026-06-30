@@ -1,73 +1,125 @@
 # Steering
 
-Project-wide conventions and cross-spec decisions. Kiro reads this before every spec
-action, so it governs execution across all specs.
+Project-wide conventions for the AAOS Navigation APK implementation.
 
-## Project conventions
+## Project structure
 
-- Agent framework: Strands Agents, deployed on AWS AgentCore Runtime via the AgentCore
-  CLI (`@aws/agentcore`).
-- Language: Python for the agent; the frontends are separate UI projects.
-- Python environment: the `routeagent` project uses a local venv at
-  `routeagent/.venv`. Always activate it (or invoke its interpreter directly) when
-  running Python, pytest, pip, or any other Python tooling for the agent. Example:
-  `source routeagent/.venv/bin/activate` or use
-  `routeagent/.venv/bin/python` / `routeagent/.venv/bin/pytest` directly.
-- Credentials: all API keys (HERE, weather) come exclusively from AgentCore Identity at
-  runtime. Never hardcode, never put in config/env literals/container images, never log.
-- Frontend storage: no `localStorage`/`sessionStorage` or any browser storage. All UI
-  state is in-memory this version.
-- Driver-facing language: internal terms (reshaping, weights, candidate, detour budget,
-  score, threshold, polyline, iteration) must never reach a customer-facing surface.
+- `routeagent/` — Python agent deployed on AWS AgentCore Runtime (NOT modified by APK tasks)
+- `android/` — Native Kotlin/Compose AAOS navigation app (the build target)
+- `frontend/` — Existing web frontend (reference only, not part of APK build)
+- `docs/` — Architecture documentation
 
-## Spec build order
+## Language and framework
 
-Build in this order; each layer assumes the ones above it exist.
+- APK: Kotlin with Jetpack Compose, targeting Android Automotive OS
+- Build system: Gradle with Kotlin DSL
+- DI: Hilt
+- Networking: OkHttp + kotlinx-serialization
+- Map: MapLibre Native SDK for Android
+- AAOS integration: AndroidX Car App Library (`androidx.car.app`)
 
-1. `route-shaping-agent` — core routing, scoring, reshaping. Foundation for everything.
-2. `vehicle-environment-awareness` — additive advisory layer (weather + thermal). Depends
-   on route-shaping-agent through its ResponseBuilder.
-3. `conversational-routing` — dialogue layer wrapping the agent. Depends on 1; relays
-   advisories from 2 when present.
-4. `customer-frontend` and `debug-view` — independent UI surfaces, buildable in parallel
-   once 1–3 exist. They depend on the contracts, not on each other.
+## Agent backend (reference, not modified)
 
-## Cross-spec dependency handling (addresses sequencing concerns)
+- Framework: Strands Agents on AWS Bedrock AgentCore Runtime
+- Language: Python 3.13
+- Deployment: `agentcore` CLI, PUBLIC networkMode, HTTP protocol
+- Credentials: HERE API key from AgentCore Identity (never hardcoded)
+- The APK connects to the agent through an API Gateway (plain HTTPS, no auth)
 
-The frontend and conversational specs reference fields from
-`vehicle-environment-awareness` (advisories, telemetry). To avoid blocking on a
-not-yet-built dependency during execution:
+## Android Automotive OS specifics
 
-- **If building strictly in the order above:** no action needed; dependencies are
-  satisfied as you go.
-- **If building a downstream spec before `vehicle-environment-awareness` exists:** treat
-  the advisory-related tasks as optional/deferred. Specifically:
-  - conversational-routing Task 4.1 / R5.3 (advisory relay): if no advisories field is
-    present in the contract yet, skip relay and proceed — do not block on it.
-  - customer-frontend and debug-view: the advisory/telemetry UI is additive; render it
-    only when the contract carries those fields. Absence is a valid state, not an error.
-- In all cases, a missing advisory capability degrades to "no advisory shown," never to a
-  routing failure. This mirrors the fail-safe rule already in
-  vehicle-environment-awareness (any check failure → valid route, `*_checked=false`).
+### GPS / Location
 
-## Resolved decision: advisory gating (addresses fun-gating concern)
+- Use Android's native `LocationManager` with `GPS_PROVIDER`
+- Do NOT use WebView geolocation or FusedLocationProvider — the AAOS platform
+  injects mock GPS via the system-level mock location provider which propagates
+  through `GPS_PROVIDER`
+- Derive heading from consecutive GPS points (bearing is not injected)
+- GPS updates arrive at ~5 Hz from the test drive UI
 
-Weather and thermal checks run **only for fun-oriented routes** by design (a fun route is
-where cold tires or rain actually change the risk calculus). This is intentional, not an
-oversight.
+### Required manifest permissions
 
-- Keep this gating as specified (vehicle-environment-awareness R1.3, R2.4) unless the
-  product decision changes.
-- If you later want weather warnings on *any* route, the change is localized: relax the
-  `is_fun_oriented` gate for the weather check only (vehicle-environment-awareness R1.3 and
-  the `AdvisoryStage` gate). Thermal warnings should remain fun-gated — a cold engine only
-  matters when spirited driving is intended.
+```xml
+<uses-permission android:name="android.permission.INTERNET" />
+<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+<uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+```
 
-## Resolved decision: agent replies in the customer frontend (addresses reply-rendering concern)
+### Required manifest metadata and categories
 
-The customer frontend renders the agent's clarifying **questions** (the single
-plain-language detour follow-up) in a minimal reply surface, so a conversation that needs
-one follow-up can complete. It does **not** render the agent's non-question prose
-(rationale, narration) this version. See customer-frontend R4.5. This resolves the prior
-tension between "don't render replies" and "the follow-up question must reach the user":
-questions are rendered, prose is not.
+```xml
+<!-- AAOS navigation app identification -->
+<category android:name="android.intent.category.CAR_LAUNCHER" />
+<category android:name="android.intent.category.APP_MAPS" />
+<meta-data android:name="distractionOptimized" android:value="true" />
+<meta-data android:name="android.automotive" android:value="true" />
+
+<!-- Hardware feature -->
+<uses-feature android:name="android.hardware.type.automotive" android:required="true" />
+```
+
+### Android 15 / AAOS runtime notes
+
+- Apps run as user 10 — permissions are granted for user 10 by boot-setup
+- Use `getProperty(int, int)` not deprecated `getFloatProperty()` for CarPropertyManager
+- `distractionOptimized` metadata is REQUIRED or AAOS blocks the app when driving
+- Hardware acceleration must be enabled for MapLibre: `android:hardwareAccelerated="true"`
+- Cleartext traffic disabled: `android:usesCleartextTraffic="false"`
+
+### Vehicle signals (via VHAL + CarPropertyManager)
+
+Available for instrument cluster integration:
+
+| Signal | VHAL Property | ID | Type |
+|--------|--------------|-----|------|
+| Speed | PERF_VEHICLE_SPEED | 291504647 | float (m/s) |
+| Gear | GEAR_SELECTION | 289408000 | int32 |
+| Night mode | NIGHT_MODE | 287310855 | int32 (bool) |
+
+Access via `CarPropertyManager` — use reflection or direct `android.car.*` import.
+
+## API contract (APK ↔ Agent)
+
+Single endpoint, plain HTTPS POST (API Gateway proxying to AgentCore):
+
+### Route request
+```json
+{"prompt": "make it scenic", "origin": "48.13,11.58", "destination": "47.37,8.54", "vehicle": {"type": "non-sporty"}}
+```
+
+### Autosuggest request
+```json
+{"op": "autosuggest", "q": "Munich air", "at": "48.13,11.58", "limit": 5}
+```
+
+### Response format
+Agent returns SSE (`text/event-stream`) or JSON. SSE uses `data:` lines, possibly
+double-encoded (parse JSON, if result is string, parse again).
+
+### Key response fields consumed by APK
+- `route.polyline` — HERE Flexible Polyline, decode to List<LatLng>
+- `route.waypoints` — origin/destination/via markers
+- `route.summary.distance_m`, `route.summary.duration_s`
+- `shaping.rationale` — driver-facing explanation text
+- `instructions[]` — turn-by-turn for instrument cluster
+
+### Fields stripped (never shown to driver)
+- `shaping.weights`, `shaping.scores`, `shaping.degraded`
+
+## Hackathon scope decisions
+
+- **No auth**: API Gateway endpoint is open, no tokens needed
+- **No voice input**: Only chips + destination search for interaction
+- **No vehicle selector**: Hardcode `vehicle.type = "non-sporty"` always
+- **No day/night switching**: Single light theme
+- **No build flavors**: Single endpoint in BuildConfig
+- **No testing phase**: Validate by running on emulator
+- **Origin = GPS always**: No origin input field, position sent silently
+- **Single destination input**: Only a destination TextField with autocomplete
+
+## Driver-facing language rule
+
+Internal terms must NEVER reach the UI: reshaping, weights, candidate, detour budget,
+score, threshold, polyline, iteration, degraded, scoring axes. Use only: distance,
+duration, route rationale text from the agent.
